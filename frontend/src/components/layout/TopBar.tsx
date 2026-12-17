@@ -71,9 +71,12 @@ export function TopBar({ session, selectedPhase, onReset, isResetting }: TopBarP
       </div>
 
       <div className="flex items-center gap-2.5">
-        {model.trained && model.test_r2 !== null && (
+        {model.trained && model.primary_metric_value !== null && (
           <span className="hidden font-mono text-[11px] font-medium text-lab-emerald tabular-nums sm:inline">
-            Test R² {model.test_r2.toFixed(3)}
+            {model.primary_metric_name}{" "}
+            {model.task_type === "classification"
+              ? `${(model.primary_metric_value * 100).toFixed(1)}%`
+              : model.primary_metric_value.toFixed(3)}
           </span>
         )}
 

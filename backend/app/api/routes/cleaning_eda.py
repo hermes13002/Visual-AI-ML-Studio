@@ -134,6 +134,7 @@ def get_eda_overview(session_id: str) -> EdaOverviewResponse:
         session_id=session.session_id,
         stage=stage,
         df=active_df,
+        target_column=session.target_column,
     )
 
 

@@ -1,3 +1,5 @@
+export type TaskType = "regression" | "classification" | "clustering";
+
 export type PhaseId =
   | "data_understanding"
   | "data_cleaning"
@@ -25,7 +27,7 @@ export interface DatasetDescriptor {
   disclaimer: string;
   record_count: number;
   feature_columns: string[];
-  target_column: string;
+  target_column: string | null;
   random_seed: number;
 }
 
@@ -36,6 +38,7 @@ export interface ExperimentMetadata {
   description: string;
   ml_category: string;
   task_type: string;
+  ml_task: TaskType;
   algorithm: string;
   algorithm_class: string;
   difficulty: string;
@@ -59,6 +62,9 @@ export interface DatasetStatusSummary {
 export interface ModelStatusSummary {
   trained: boolean;
   algorithm: string;
+  task_type: TaskType;
+  primary_metric_name: string;
+  primary_metric_value: number | null;
   train_r2: number | null;
   test_r2: number | null;
   test_rmse: number | null;
@@ -78,6 +84,11 @@ export interface ExperimentSession {
   session_id: string;
   experiment_code: string;
   experiment: ExperimentMetadata;
+  task_type: TaskType;
+  target_column: string | null;
+  ignored_columns: string[];
+  available_columns: string[];
+  is_custom_csv: boolean;
   created_at: string;
   updated_at: string;
   current_phase: PhaseId;
@@ -87,6 +98,20 @@ export interface ExperimentSession {
   recent_events: SessionEvent[];
 }
 
+export interface CreateCsvSessionRequest {
+  filename: string;
+  csv_content: string;
+  title?: string;
+  task_type?: TaskType;
+  target_column?: string | null;
+}
+
+export interface UpdateSessionConfigRequest {
+  task_type: TaskType;
+  target_column?: string | null;
+  ignored_columns?: string[];
+}
+
 export interface ColumnOverview {
   name: string;
   dtype: string;
@@ -94,7 +119,7 @@ export interface ColumnOverview {
   missing_count: number;
   missing_pct: number;
   unique_count: number;
-  role: "feature" | "target";
+  role: "feature" | "target" | "ignored";
 }
 
 export interface RawDatasetPreview {
@@ -118,4 +143,3 @@ export interface ApiErrorBody {
   };
   detail?: string;
 }
-

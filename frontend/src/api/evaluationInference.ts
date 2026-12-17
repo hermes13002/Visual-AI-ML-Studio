@@ -3,6 +3,7 @@ import type { ExperimentSession } from "../types/experiment";
 import type {
   CompareConfigRequest,
   EvaluationOverviewResponse,
+  InferenceSchemaResponse,
   LiveInferenceRequest,
   LiveInferenceResponse,
 } from "../types/evaluationInference";
@@ -58,6 +59,20 @@ export function completeEvaluationPhase(sessionId: string): Promise<ExperimentSe
   });
 }
 
+export function fetchInferenceSchema(sessionId: string): Promise<InferenceSchemaResponse> {
+  return apiRequest<InferenceSchemaResponse>(`/api/sessions/${sessionId}/inference/schema`);
+}
+
+export function runDynamicInferenceApi(
+  sessionId: string,
+  features: Record<string, string | number | null>,
+): Promise<LiveInferenceResponse> {
+  return apiRequest<LiveInferenceResponse>(`/api/sessions/${sessionId}/inference/predict-dynamic`, {
+    method: "POST",
+    body: JSON.stringify({ features }),
+  });
+}
+
 export function runLiveInferenceApi(
   sessionId: string,
   payload: LiveInferenceRequest,
@@ -67,4 +82,3 @@ export function runLiveInferenceApi(
     body: JSON.stringify(payload),
   });
 }
-

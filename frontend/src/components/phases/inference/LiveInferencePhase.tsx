@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bar,
   BarChart,
@@ -14,6 +14,7 @@ import {
 import {
   Cpu,
   GitBranch,
+  Layers,
   Maximize2,
   Play,
   Route,
@@ -21,19 +22,20 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { runLiveInferenceApi } from "../../../api/evaluationInference";
+import {
+  fetchInferenceSchema,
+  runDynamicInferenceApi,
+} from "../../../api/evaluationInference";
 import type { LiveInferenceResponse } from "../../../types/evaluationInference";
 import type { ExperimentSession } from "../../../types/experiment";
 import type { TreeNodeData } from "../../../types/modelTraining";
-import { EmptyState, ErrorState } from "../../ui/StateFeedback";
+import { EmptyState, ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
 import { DecisionTreeVisualizer } from "../model-training/DecisionTreeVisualizer";
 
 interface LiveInferencePhaseProps {
   session: ExperimentSession;
 }
-
-const LOCATIONS = ["Downtown", "Midtown", "Suburb", "Waterfront", "Rural"];
 
 const TOOLTIP_STYLE = {
   backgroundColor: "#0f1522",
@@ -45,60 +47,38 @@ const TOOLTIP_STYLE = {
 
 const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
 
-const PROPERTY_PRESETS = [
-  {
-    label: "Compact Rural",
-    area_sqm: 72,
-    bedrooms: 2,
-    bathrooms: 1,
-    property_age: 38,
-    location: "Rural",
-    distance_to_city_centre: 29.0,
-  },
-  {
-    label: "Family Suburb",
-    area_sqm: 155,
-    bedrooms: 3,
-    bathrooms: 2,
-    property_age: 14,
-    location: "Suburb",
-    distance_to_city_centre: 12.5,
-  },
-  {
-    label: "Luxury Waterfront",
-    area_sqm: 235,
-    bedrooms: 4,
-    bathrooms: 3,
-    property_age: 3,
-    location: "Waterfront",
-    distance_to_city_centre: 3.8,
-  },
-];
-
 export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
   const queryClient = useQueryClient();
 
-  const [areaSqm, setAreaSqm] = useState(145);
-  const [bedrooms, setBedrooms] = useState(3);
-  const [bathrooms, setBathrooms] = useState(2);
-  const [propertyAge, setPropertyAge] = useState(10);
-  const [location, setLocation] = useState("Midtown");
-  const [distanceKm, setDistanceKm] = useState(5.2);
-
+  const [featureValues, setFeatureValues] = useState<Record<string, string | number | null>>({});
   const [result, setResult] = useState<LiveInferenceResponse | null>(null);
   const [selectedNode, setSelectedNode] = useState<TreeNodeData | null>(null);
-  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const {
+    data: schema,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["inference-schema", session.session_id, session.model_status.algorithm],
+    queryFn: () => fetchInferenceSchema(session.session_id),
+    enabled: Boolean(session.model_status.trained),
+  });
+
+  useEffect(() => {
+    if (!schema) return;
+    setFeatureValues((prev) => {
+      const next: Record<string, string | number | null> = {};
+      for (const f of schema.fields) {
+        next[f.name] = prev[f.name] !== undefined ? prev[f.name] : f.default;
+      }
+      return next;
+    });
+  }, [schema]);
 
   const predictMutation = useMutation({
-    mutationFn: () =>
-      runLiveInferenceApi(session.session_id, {
-        area_sqm: areaSqm,
-        bedrooms,
-        bathrooms,
-        property_age: propertyAge,
-        location,
-        distance_to_city_centre: distanceKm,
-      }),
+    mutationFn: () => runDynamicInferenceApi(session.session_id, featureValues),
     onSuccess: (res) => {
       setResult(res);
       queryClient.setQueryData(["session", session.session_id], res.session);
@@ -112,38 +92,7 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!Number.isFinite(areaSqm) || areaSqm <= 0 || areaSqm > 2000) {
-      setValidationError("Area must be between 1 and 2,000 sqm.");
-      return;
-    }
-    if (!Number.isInteger(bedrooms) || bedrooms < 1 || bedrooms > 20) {
-      setValidationError("Bedrooms must be an integer between 1 and 20.");
-      return;
-    }
-    if (!Number.isFinite(bathrooms) || bathrooms < 1 || bathrooms > 20) {
-      setValidationError("Bathrooms must be between 1 and 20.");
-      return;
-    }
-    if (!Number.isFinite(propertyAge) || propertyAge < 0 || propertyAge > 200) {
-      setValidationError("Property age must be between 0 and 200 years.");
-      return;
-    }
-    if (!Number.isFinite(distanceKm) || distanceKm < 0 || distanceKm > 200) {
-      setValidationError("Distance to city centre must be between 0 and 200 km.");
-      return;
-    }
-    setValidationError(null);
     predictMutation.mutate();
-  };
-
-  const applyPreset = (preset: (typeof PROPERTY_PRESETS)[number]) => {
-    setAreaSqm(preset.area_sqm);
-    setBedrooms(preset.bedrooms);
-    setBathrooms(preset.bathrooms);
-    setPropertyAge(preset.property_age);
-    setLocation(preset.location);
-    setDistanceKm(preset.distance_to_city_centre);
-    setValidationError(null);
   };
 
   if (!session.model_status.trained) {
@@ -151,6 +100,20 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
       <ErrorState
         title="No trained model available"
         message="Train a model in Phase 6 before running live inference."
+      />
+    );
+  }
+
+  if (isLoading) {
+    return <LoadingState label="Building dynamic inference form from trained feature schema..." />;
+  }
+
+  if (isError || !schema) {
+    return (
+      <ErrorState
+        title="Inference schema unavailable"
+        message={error instanceof Error ? error.message : "Could not load inference schema."}
+        onRetry={() => refetch()}
       />
     );
   }
@@ -165,16 +128,15 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
             <span className="mx-2 text-lab-borderStrong">/</span>
             <span className="text-lab-emerald">Live inference</span>
             <span className="mx-2 text-lab-borderStrong">/</span>
-            <span className="text-lab-violet">
-              {session.model_status.algorithm} · Test R² {session.model_status.test_r2?.toFixed(3)}
-            </span>
+            <span className="text-lab-violet">{schema.algorithm_label}</span>
           </div>
           <h2 className="mt-1 text-lg font-semibold tracking-tight text-lab-text">
-            Live House-Price Inference &amp; Explainability
+            Dynamic Live Inference &amp; Explainability
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-lab-muted">
-            Enter property characteristics below to run your experiment&apos;s active fitted
-            pipeline live, or open the dedicated full-screen studio for real-time slider streaming.
+            Controls below are auto-generated from your dataset&apos;s feature schema. Submit any
+            values to score them through the fitted pipeline, or open the full-screen studio for
+            real-time slider streaming.
           </p>
         </div>
 
@@ -187,120 +149,58 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
         </Link>
       </div>
 
-      {/* Input Form + Prediction Readout */}
+      {/* Dynamic Input Form + Prediction Readout */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <form
           onSubmit={handleSubmit}
           className="rounded-xl border border-lab-border bg-lab-surface p-5 xl:col-span-5"
         >
-          <div className="mb-3 flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-lab-cyan" />
-            <h3 className="text-xs font-semibold text-lab-text">Property input features</h3>
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-lab-cyan" />
+              <h3 className="text-xs font-semibold text-lab-text">
+                Input features ({schema.fields.length})
+              </h3>
+            </div>
+            <span className="font-mono text-[10px] text-lab-dim">{schema.task_type}</span>
           </div>
 
-          <div className="mb-4 flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] text-lab-dim">Presets:</span>
-            {PROPERTY_PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => applyPreset(preset)}
-                className="rounded-md border border-lab-borderStrong bg-lab-elevated px-2.5 py-0.5 font-mono text-[10px] text-lab-muted transition-colors hover:border-lab-cyan/50 hover:text-lab-cyan"
-              >
-                {preset.label}
-              </button>
+          <div className="grid max-h-[380px] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+            {schema.fields.map((field) => (
+              <div key={field.name}>
+                <label className="block truncate font-mono text-[10px] text-lab-muted" title={field.name}>
+                  {field.name}
+                </label>
+                {field.kind === "categorical" ? (
+                  <select
+                    value={String(featureValues[field.name] ?? field.default ?? "")}
+                    onChange={(e) =>
+                      setFeatureValues((prev) => ({ ...prev, [field.name]: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-2.5 py-1.5 font-mono text-xs text-lab-text"
+                  >
+                    {field.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="number"
+                    step={field.step ?? (field.kind === "integer" ? 1 : 0.1)}
+                    value={featureValues[field.name] === null ? "" : Number(featureValues[field.name] ?? field.default ?? 0)}
+                    onChange={(e) =>
+                      setFeatureValues((prev) => ({
+                        ...prev,
+                        [field.name]: e.target.value === "" ? 0 : Number(e.target.value),
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-2.5 py-1.5 font-mono text-xs text-lab-text"
+                  />
+                )}
+              </div>
             ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-mono text-[10px] text-lab-muted">Area (sqm)</label>
-              <input
-                type="number"
-                required
-                min={10}
-                max={1500}
-                step={1}
-                value={areaSqm}
-                onChange={(e) => setAreaSqm(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-3 py-1.5 font-mono text-xs text-lab-text"
-              />
-            </div>
-
-            <div>
-              <label className="block font-mono text-[10px] text-lab-muted">Location</label>
-              <select
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-3 py-1.5 font-mono text-xs text-lab-text"
-              >
-                {LOCATIONS.map((loc) => (
-                  <option key={loc} value={loc}>
-                    {loc}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-mono text-[10px] text-lab-muted">Bedrooms</label>
-              <input
-                type="number"
-                required
-                min={1}
-                max={10}
-                step={1}
-                value={bedrooms}
-                onChange={(e) => setBedrooms(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-3 py-1.5 font-mono text-xs text-lab-text"
-              />
-            </div>
-
-            <div>
-              <label className="block font-mono text-[10px] text-lab-muted">Bathrooms</label>
-              <input
-                type="number"
-                required
-                min={1}
-                max={10}
-                step={1}
-                value={bathrooms}
-                onChange={(e) => setBathrooms(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-3 py-1.5 font-mono text-xs text-lab-text"
-              />
-            </div>
-
-            <div>
-              <label className="block font-mono text-[10px] text-lab-muted">
-                Property age (yrs)
-              </label>
-              <input
-                type="number"
-                required
-                min={0}
-                max={150}
-                step={1}
-                value={propertyAge}
-                onChange={(e) => setPropertyAge(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-3 py-1.5 font-mono text-xs text-lab-text"
-              />
-            </div>
-
-            <div>
-              <label className="block font-mono text-[10px] text-lab-muted">
-                Distance to centre (km)
-              </label>
-              <input
-                type="number"
-                required
-                min={0}
-                max={100}
-                step={0.1}
-                value={distanceKm}
-                onChange={(e) => setDistanceKm(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-3 py-1.5 font-mono text-xs text-lab-text"
-              />
-            </div>
           </div>
 
           <button
@@ -309,14 +209,14 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-lab-cyan px-4 py-2.5 text-xs font-semibold text-lab-bg transition-colors hover:bg-cyan-300 disabled:opacity-60"
           >
             <Play className="h-3.5 w-3.5" />
-            {predictMutation.isPending ? "Running Fitted Pipeline..." : "Predict House Price"}
+            {predictMutation.isPending
+              ? "Running Fitted Pipeline..."
+              : schema.task_type === "clustering"
+                ? "Assign Cluster Segment"
+                : schema.task_type === "classification"
+                  ? `Predict ${schema.target_column ?? "Class"}`
+                  : `Predict ${schema.target_column ?? "Value"}`}
           </button>
-
-          {validationError && (
-            <div className="mt-3 rounded-lg border border-lab-amber/40 bg-lab-amber/10 px-3 py-2 text-xs text-lab-amber">
-              {validationError}
-            </div>
-          )}
 
           {predictMutation.isError && (
             <div className="mt-3">
@@ -332,65 +232,118 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
           )}
         </form>
 
-        {/* Prediction Result & Model Explainability */}
+        {/* Prediction Result & Task-Aware Explainability */}
         <section className="rounded-xl border border-lab-border bg-lab-surface p-5 xl:col-span-7">
           {!result ? (
             <EmptyState
               title="Submit inputs to run live inference"
-              description="The active fitted pipeline will compute an exact price prediction and explain how it arrived at the result."
+              description="The active fitted Scikit-learn pipeline will score your observation and return real-time explainability."
             />
           ) : (
             <div className="space-y-4">
-              {/* Hero Prediction */}
+              {/* Hero Output */}
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-lab-emerald/35 bg-lab-emerald/10 p-4">
                 <div>
                   <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-lab-emerald">
-                    Predicted synthetic house price · {result.algorithm_label}
+                    {result.task_type === "classification"
+                      ? `Predicted ${schema.target_column ?? "Class"}`
+                      : result.task_type === "clustering"
+                        ? "Assigned Cluster Segment"
+                        : `Predicted ${schema.target_column ?? "Target"}`}{" "}
+                    · {result.algorithm_label}
                   </div>
                   <div className="mt-1 font-mono text-3xl font-bold text-lab-emerald tabular-nums">
-                    ${Math.round(result.predicted_price).toLocaleString()}
+                    {result.task_type === "classification"
+                      ? result.predicted_label
+                      : result.task_type === "clustering"
+                        ? result.assigned_cluster === -1
+                          ? "Noise (-1)"
+                          : `Cluster #${result.assigned_cluster}`
+                        : schema.target_column === "price"
+                          ? `$${Math.round(result.predicted_price).toLocaleString()}`
+                          : result.predicted_price.toLocaleString()}
                   </div>
                 </div>
 
-                {result.algorithm === "linear_regression" ? (
+                {result.algorithm === "random_forest" && result.forest_tree_count && (
                   <div className="space-y-1 text-right font-mono text-[11px] tabular-nums">
                     <div>
-                      Base intercept:{" "}
+                      Forest spread:{" "}
                       <strong className="text-lab-cyan">
-                        ${Math.round(result.linear_intercept ?? 0).toLocaleString()}
-                      </strong>
-                    </div>
-                    <div className="text-lab-muted">
-                      Active terms: <strong>{result.linear_contributions.length}</strong>
-                    </div>
-                  </div>
-                ) : result.algorithm === "random_forest" ? (
-                  <div className="space-y-1 text-right font-mono text-[11px] tabular-nums">
-                    <div>
-                      Ensemble spread:{" "}
-                      <strong className="text-lab-cyan">
-                        ${Math.round(result.forest_prediction_min ?? 0).toLocaleString()} – $
+                        {Math.round(result.forest_prediction_min ?? 0).toLocaleString()} –{" "}
                         {Math.round(result.forest_prediction_max ?? 0).toLocaleString()}
                       </strong>
                     </div>
                     <div className="text-lab-muted">
-                      {result.forest_tree_count} trees · Std ±$
+                      {result.forest_tree_count} trees · Std ±
                       {Math.round(result.forest_prediction_std ?? 0).toLocaleString()}
                     </div>
                   </div>
-                ) : (
+                )}
+
+                {result.final_leaf_node_id !== null && result.algorithm !== "random_forest" && (
                   <div className="space-y-1 text-right font-mono text-[11px] tabular-nums">
                     <div>
-                      Final leaf:{" "}
-                      <strong className="text-lab-cyan">Node #{result.final_leaf_node_id}</strong>
+                      Final leaf: <strong className="text-lab-cyan">Node #{result.final_leaf_node_id}</strong>
                     </div>
                     <div className="text-lab-muted">
-                      Leaf samples: <strong>{result.leaf_samples}</strong> · Loss:{" "}
-                      <strong>{(result.leaf_impurity ?? 0).toLocaleString()}</strong>
+                      Samples: <strong>{result.leaf_samples}</strong>
                     </div>
                   </div>
                 )}
               </div>
+
+              {/* Classification Class Probability Bars */}
+              {result.task_type === "classification" && result.class_probabilities.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold text-lab-text">Class probabilities</h4>
+                  <div className="space-y-2">
+                    {result.class_probabilities.map((cp) => (
+                      <div key={cp.label} className="space-y-1 font-mono text-xs">
+                        <div className="flex justify-between tabular-nums">
+                          <span className="text-lab-text">{cp.label}</span>
+                          <span className="text-lab-cyan">{(cp.probability * 100).toFixed(1)}%</span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-lab-elevated">
+                          <div
+                            className="h-full rounded-full bg-lab-cyan transition-all"
+                            style={{ width: `${Math.max(2, cp.probability * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Clustering Nearest Centroid Distances */}
+              {result.task_type === "clustering" && result.centroid_distances.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-lab-cyan" />
+                    <h4 className="text-xs font-semibold text-lab-text">
+                      Euclidean distance to cluster centroids (scaled feature space)
+                    </h4>
+                  </div>
+                  <div className="space-y-1.5 font-mono text-xs tabular-nums">
+                    {result.centroid_distances.map((cd, idx) => (
+                      <div
+                        key={cd.cluster}
+                        className={`flex items-center justify-between rounded-lg border px-3 py-2 ${
+                          idx === 0
+                            ? "border-lab-emerald/40 bg-lab-emerald/10 text-lab-emerald"
+                            : "border-lab-border bg-lab-bg/70 text-lab-muted"
+                        }`}
+                      >
+                        <span>
+                          Cluster #{cd.cluster} {idx === 0 ? "(nearest)" : ""}
+                        </span>
+                        <span className="font-semibold">d = {cd.distance.toFixed(3)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Derived features computed automatically */}
               {Object.keys(result.derived_features_computed).length > 0 && (
@@ -409,61 +362,52 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
                 </div>
               )}
 
-              {/* Algorithm-specific Explanation List */}
-              {result.algorithm === "linear_regression" ? (
+              {/* Linear / Logistic Additive Breakdown */}
+              {result.linear_contributions.length > 0 && (
                 <div>
                   <div className="mb-2 flex items-center gap-2">
                     <TrendingUp className="h-4 w-4 text-lab-cyan" />
                     <h4 className="text-xs font-semibold text-lab-text">
-                      Additive price breakdown (intercept + feature contributions)
+                      Additive feature contributions (base {result.linear_intercept?.toLocaleString()})
                     </h4>
                   </div>
-                  <ol className="space-y-1.5 font-mono text-[11px] tabular-nums">
-                    <li className="flex items-center justify-between rounded-lg border border-lab-border bg-lab-bg/70 px-3 py-1.5">
-                      <span className="text-lab-muted">Base intercept</span>
-                      <span className="font-semibold text-lab-text">
-                        ${Math.round(result.linear_intercept ?? 0).toLocaleString()}
-                      </span>
-                    </li>
-                    {result.linear_contributions.slice(0, 8).map((c) => (
-                      <li
-                        key={c.feature}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-lab-border bg-lab-bg/70 px-3 py-1.5"
+                  <div className="h-52 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={result.linear_contributions.slice(0, 10)}
+                        layout="vertical"
+                        margin={{ top: 4, right: 20, left: 12, bottom: 4 }}
                       >
-                        <span className="truncate text-lab-text">
-                          {c.feature}{" "}
-                          <span className="text-lab-dim">
-                            ({c.value} × {c.coefficient >= 0 ? "+" : ""}$
-                            {Math.round(c.coefficient).toLocaleString()})
-                          </span>
-                        </span>
-                        <span
-                          className={`shrink-0 font-semibold ${
-                            c.contribution >= 0 ? "text-lab-cyan" : "text-lab-rose"
-                          }`}
-                        >
-                          {c.contribution >= 0 ? "+" : ""}$
-                          {Math.round(c.contribution).toLocaleString()}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
+                        <XAxis type="number" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                        <YAxis type="category" dataKey="feature" width={145} tick={{ fill: "#cbd5e1", fontSize: 10 }} />
+                        <ReferenceLine x={0} stroke="#475569" />
+                        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                        <Bar dataKey="contribution" radius={[4, 4, 4, 4]}>
+                          {result.linear_contributions.slice(0, 10).map((item) => (
+                            <Cell key={item.feature} fill={item.contribution >= 0 ? "#22d3ee" : "#fb7185"} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
-              ) : (
+              )}
+
+              {/* Tree Decision Path */}
+              {result.steps.length > 0 && (
                 <div>
                   <div className="mb-2 flex items-center gap-2">
                     <Route className="h-4 w-4 text-lab-amber" />
                     <h4 className="text-xs font-semibold text-lab-text">
-                      {result.algorithm === "random_forest"
-                        ? `Member Tree #1 decision path (${result.steps.length} visited nodes)`
-                        : `Actual model decision path (${result.steps.length} visited nodes)`}
+                      Decision path ({result.steps.length} visited nodes)
                     </h4>
                   </div>
                   <ol className="space-y-1.5 font-mono text-[11px]">
                     {result.steps.map((step, idx) => (
                       <li
                         key={step.node_id}
-                        className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
+                        className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-1.5 ${
                           step.is_leaf
                             ? "border-lab-emerald/40 bg-lab-emerald/10 text-lab-emerald"
                             : "border-lab-border bg-lab-bg/70 text-lab-text"
@@ -474,9 +418,7 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
                           <span className="mr-2 text-lab-cyan">[#{step.node_id}]</span>
                           {step.rule_text}
                         </span>
-                        <span className="shrink-0 text-[10px] text-lab-dim tabular-nums">
-                          n={step.samples}
-                        </span>
+                        <span className="shrink-0 text-[10px] text-lab-dim tabular-nums">n={step.samples}</span>
                       </li>
                     ))}
                   </ol>
@@ -487,77 +429,17 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
         </section>
       </div>
 
-      {/* Bottom Visualisation: Additive Bar Chart (Linear) OR Animated Decision Tree (Tree/Forest) */}
-      {result && result.algorithm === "linear_regression" && (
-        <section className="rounded-xl border border-lab-border bg-lab-surface p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-lab-cyan" />
-              <h3 className="text-xs font-semibold text-lab-text">
-                Live feature contribution chart ($ added or subtracted from base price)
-              </h3>
-            </div>
-            <span className="font-mono text-[11px] text-lab-emerald tabular-nums">
-              Total = ${Math.round(result.predicted_price).toLocaleString()}
-            </span>
-          </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={result.linear_contributions.slice(0, 12)}
-                layout="vertical"
-                margin={{ top: 4, right: 24, left: 16, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
-                <XAxis
-                  type="number"
-                  tickFormatter={(v: number) => `${v >= 0 ? "+" : ""}$${Math.round(v / 1000)}k`}
-                  tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="feature"
-                  width={165}
-                  tick={{ fill: "#cbd5e1", fontSize: 10, fontFamily: "JetBrains Mono" }}
-                />
-                <ReferenceLine x={0} stroke="#475569" />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  cursor={BAR_CURSOR}
-                  formatter={(v: number) => [
-                    `${v >= 0 ? "+" : ""}$${Math.round(v).toLocaleString()}`,
-                    "Price impact",
-                  ]}
-                />
-                <Bar dataKey="contribution" radius={[4, 4, 4, 4]}>
-                  {result.linear_contributions.slice(0, 12).map((item) => (
-                    <Cell
-                      key={item.feature}
-                      fill={item.contribution >= 0 ? "#22d3ee" : "#fb7185"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      )}
-
+      {/* Live Highlighted Decision Tree Visualisation */}
       {result && result.tree_nodes.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <GitBranch className="h-4 w-4 text-lab-amber" />
-              <h3 className="text-xs font-semibold text-lab-text">
-                {result.algorithm === "random_forest"
-                  ? "Live Random Forest Member Tree #1 path highlight"
-                  : "Live decision tree path highlight"}
-              </h3>
+              <h3 className="text-xs font-semibold text-lab-text">Live decision tree path highlight</h3>
             </div>
             {selectedNode && (
               <span className="font-mono text-[11px] text-lab-muted">
-                Selected: Node #{selectedNode.node_id} (
-                {selectedNode.is_leaf ? "Leaf" : selectedNode.split_rule})
+                Selected: Node #{selectedNode.node_id}
               </span>
             )}
           </div>

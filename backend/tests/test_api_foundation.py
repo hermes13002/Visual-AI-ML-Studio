@@ -18,7 +18,7 @@ def test_experiment_catalog_endpoint() -> None:
     response = client.get("/api/experiments")
     assert response.status_code == 200
     experiments = response.json()
-    assert len(experiments) == 1
+    assert len(experiments) == 3
     exp = experiments[0]
     assert exp["id"] == "house-price-decision-tree"
     assert exp["dataset"]["is_synthetic"] is True

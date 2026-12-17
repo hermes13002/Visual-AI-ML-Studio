@@ -4,8 +4,9 @@ import { BarChart3, CheckCircle2, SearchCode, Table2 } from "lucide-react";
 import {
   completeDataUnderstandingPhase,
   fetchDatasetProfile,
+  updateSessionConfig,
 } from "../../../api/experiments";
-import type { ExperimentSession } from "../../../types/experiment";
+import type { ExperimentSession, TaskType } from "../../../types/experiment";
 import { ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { ColumnInspectorPanel } from "./ColumnInspectorPanel";
 import { DatasetSummaryCards } from "./DatasetSummaryCards";
@@ -22,7 +23,22 @@ type Phase1Tab = "grid" | "charts" | "inspector";
 export function DataUnderstandingPhase({ session, onNavigateNext }: DataUnderstandingPhaseProps) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<Phase1Tab>("grid");
-  const [selectedColumn, setSelectedColumn] = useState<string>("price");
+  const [selectedColumn, setSelectedColumn] = useState<string>(
+    session.target_column ?? session.available_columns[0] ?? "price",
+  );
+  const [taskMode, setTaskMode] = useState<TaskType>(session.task_type);
+  const [targetCol, setTargetCol] = useState<string>(session.target_column ?? "");
+
+  const configMutation = useMutation({
+    mutationFn: (next: { task_type: TaskType; target_column: string | null }) =>
+      updateSessionConfig(session.session_id, next),
+    onSuccess: (updatedSession) => {
+      queryClient.setQueryData(["session", session.session_id], updatedSession);
+      queryClient.invalidateQueries({ queryKey: ["dataset-profile", session.session_id] });
+      queryClient.invalidateQueries({ queryKey: ["splitting-state", session.session_id] });
+      queryClient.invalidateQueries({ queryKey: ["model-state", session.session_id] });
+    },
+  });
 
   const {
     data: profile,
@@ -120,7 +136,66 @@ export function DataUnderstandingPhase({ session, onNavigateNext }: DataUndersta
         </div>
       </div>
 
-      {/* On-Demand View Tabs */}
+        {/* On-Demand View Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-lab-border bg-lab-surface/70 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-mono text-[11px] text-lab-dim">Task mode</span>
+            <select
+              value={taskMode}
+              onChange={(e) => {
+                const nextMode = e.target.value as TaskType;
+                setTaskMode(nextMode);
+                const nextTarget =
+                  nextMode === "clustering"
+                    ? null
+                    : targetCol || session.available_columns[session.available_columns.length - 1] || null;
+                if (nextTarget) setTargetCol(nextTarget);
+                configMutation.mutate({ task_type: nextMode, target_column: nextTarget });
+              }}
+              className="rounded-lg border border-lab-borderStrong bg-lab-bg px-2.5 py-1 font-mono text-xs text-lab-cyan"
+            >
+              <option value="regression">Regression</option>
+              <option value="classification">Classification</option>
+              <option value="clustering">Clustering (Unsupervised)</option>
+            </select>
+
+            {taskMode !== "clustering" && (
+              <>
+                <span className="font-mono text-[11px] text-lab-dim">Target</span>
+                <select
+                  value={targetCol}
+                  onChange={(e) => {
+                    const nextT = e.target.value;
+                    setTargetCol(nextT);
+                    configMutation.mutate({ task_type: taskMode, target_column: nextT });
+                  }}
+                  className="rounded-lg border border-lab-borderStrong bg-lab-bg px-2.5 py-1 font-mono text-xs text-lab-violet"
+                >
+                  {session.available_columns.map((col) => (
+                    <option key={col} value={col}>
+                      {col}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {configMutation.isPending && (
+              <span className="font-mono text-[10px] text-lab-amber">Updating...</span>
+            )}
+            {configMutation.isError && (
+              <span className="font-mono text-[10px] text-lab-rose">
+                {configMutation.error instanceof Error ? configMutation.error.message : "Config error"}
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-[10px] text-lab-dim">
+            {taskMode === "clustering"
+              ? "All columns used as unsupervised features"
+              : `${Math.max(0, session.available_columns.length - 1)} features → ${targetCol || "target"}`}
+          </span>
+        </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-lg border border-lab-border bg-lab-surface p-1">
           {tabs.map((tab) => {

@@ -1,7 +1,10 @@
 """Shared Pydantic schemas and workflow phase enums."""
 
 from enum import Enum
+from typing import Literal
 from pydantic import BaseModel, Field
+
+TaskType = Literal["regression", "classification", "clustering"]
 
 
 class PhaseId(str, Enum):
@@ -50,8 +53,8 @@ class DatasetDescriptor(BaseModel):
     disclaimer: str
     record_count: int
     feature_columns: list[str]
-    target_column: str
-    random_seed: int
+    target_column: str | None = None
+    random_seed: int = 42
 
 
 class ExperimentMetadata(BaseModel):
@@ -61,10 +64,10 @@ class ExperimentMetadata(BaseModel):
     description: str
     ml_category: str
     task_type: str
+    ml_task: TaskType = "regression"
     algorithm: str
     algorithm_class: str
     difficulty: str
     estimated_minutes: int
     dataset: DatasetDescriptor
     workflow_highlights: list[str]
-

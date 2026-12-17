@@ -304,21 +304,36 @@ def apply_cleaning_operation(
         )
 
     elif op == "standardize_categories":
-        col = _require_column(working, req.column or "location")
-        before_series = working[col].astype("object")
-        normalized = before_series.map(_normalize_location_value)
-        changed_mask = before_series.notna() & (before_series.astype(str) != normalized.astype(str))
-        affected = int(changed_mask.sum())
-        working[col] = normalized
-        summary = f"Standardised {affected} inconsistent categorical label(s) in '{col}'."
+        if req.column:
+            target_cols = [_require_column(working, req.column)]
+        elif "location" in working.columns:
+            target_cols = ["location"]
+        else:
+            target_cols = [c for c in working.columns if not pd.api.types.is_numeric_dtype(working[c])]
+
+        for col in target_cols:
+            before_series = working[col].astype("object")
+            if col == "location":
+                normalized = before_series.map(_normalize_location_value)
+            else:
+                normalized = before_series.map(
+                    lambda v: np.nan
+                    if pd.isna(v)
+                    else " ".join(str(v).strip().split()).title()
+                )
+            changed_mask = before_series.notna() & (before_series.astype(str) != normalized.astype(str))
+            affected += int(changed_mask.sum())
+            working[col] = normalized
+        scope = f"'{target_cols[0]}'" if len(target_cols) == 1 else f"{len(target_cols)} categorical column(s)"
+        summary = f"Standardised {affected} inconsistent categorical label(s) in {scope}."
         why_it_matters = (
-            "Inconsistent casing or spacing creates spurious one-hot columns (e.g. 'Sub-urb' vs "
-            "'Suburb'), fragmenting training samples across duplicate categories."
+            "Inconsistent casing or spacing creates spurious one-hot columns, fragmenting "
+            "training samples across duplicate categories."
         )
 
     elif op == "fix_dtypes":
         for col in working.columns:
-            if col == "location":
+            if not pd.api.types.is_numeric_dtype(working[col]):
                 before_vals = working[col].copy()
                 working[col] = working[col].map(
                     lambda v: np.nan if pd.isna(v) else str(v).strip()
@@ -326,7 +341,6 @@ def apply_cleaning_operation(
                 changed = int((before_vals.notna() & (before_vals.astype(str) != working[col].astype(str))).sum())
                 affected += changed
             elif col in INTEGER_LIKE_COLUMNS:
-                # Round finite values to clean integers while preserving nullable Int64 if NaNs exist
                 numeric_series = pd.to_numeric(working[col], errors="coerce").round()
                 if numeric_series.isna().any():
                     working[col] = numeric_series.astype("Int64")

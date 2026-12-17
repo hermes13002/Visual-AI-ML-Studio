@@ -1,9 +1,13 @@
 import { apiRequest } from "./client";
 import type {
+  CreateCsvSessionRequest,
   ExperimentMetadata,
   ExperimentSession,
   RawDatasetPreview,
+  TaskType,
+  UpdateSessionConfigRequest,
 } from "../types/experiment";
+import type { AlgorithmSpec } from "../types/modelTraining";
 import type {
   DatasetPreviewQueryParams,
   DatasetPreviewResponse,
@@ -14,10 +18,34 @@ export function fetchExperimentCatalog(): Promise<ExperimentMetadata[]> {
   return apiRequest<ExperimentMetadata[]>("/api/experiments");
 }
 
+export function fetchAlgorithmRegistry(taskType?: TaskType): Promise<AlgorithmSpec[]> {
+  const qs = taskType ? `?task_type=${encodeURIComponent(taskType)}` : "";
+  return apiRequest<AlgorithmSpec[]>(`/api/algorithms${qs}`);
+}
+
 export function createExperimentSession(experimentId: string): Promise<ExperimentSession> {
   return apiRequest<ExperimentSession>("/api/sessions", {
     method: "POST",
     body: JSON.stringify({ experiment_id: experimentId }),
+  });
+}
+
+export function uploadCsvExperimentSession(
+  payload: CreateCsvSessionRequest,
+): Promise<ExperimentSession> {
+  return apiRequest<ExperimentSession>("/api/sessions/upload-csv", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateSessionConfig(
+  sessionId: string,
+  payload: UpdateSessionConfigRequest,
+): Promise<ExperimentSession> {
+  return apiRequest<ExperimentSession>(`/api/sessions/${sessionId}/config`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
   });
 }
 

@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
-import { Link } from "react-router-dom";
-import { fetchExperimentCatalog } from "../api/experiments";
+import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ArrowRight, FileSpreadsheet, Upload } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { fetchExperimentCatalog, uploadCsvExperimentSession } from "../api/experiments";
 import { ErrorState, LoadingState } from "../components/ui/StateFeedback";
+import type { ExperimentMetadata } from "../types/experiment";
 
 interface PreviewExperimentCard {
   id: string;
@@ -14,44 +15,20 @@ interface PreviewExperimentCard {
   difficulty: string;
   estimatedTime: string;
   summary: string;
-  schematic: "churn" | "clusters" | "forest" | "forecast" | "mlp";
+  schematic: "forest" | "forecast" | "mlp";
 }
 
 const COMING_SOON_EXPERIMENTS: PreviewExperimentCard[] = [
-  {
-    id: "customer-churn-logistic",
-    title: "Customer Churn Classification",
-    category: "Supervised",
-    taskType: "Classification",
-    algorithm: "Logistic Regression",
-    difficulty: "Beginner",
-    estimatedTime: "~15–20 min",
-    summary:
-      "Inspect class imbalance, tune decision thresholds, and explore ROC curves and confusion matrices.",
-    schematic: "churn",
-  },
-  {
-    id: "customer-segmentation-kmeans",
-    title: "Customer Segmentation",
-    category: "Unsupervised",
-    taskType: "Clustering",
-    algorithm: "K-Means",
-    difficulty: "Intermediate",
-    estimatedTime: "~20–25 min",
-    summary:
-      "Standardise behavioural features, evaluate elbow & silhouette scores, and inspect 2D cluster centroids.",
-    schematic: "clusters",
-  },
   {
     id: "credit-risk-random-forest",
     title: "Credit Default Risk",
     category: "Supervised",
     taskType: "Classification",
-    algorithm: "Random Forest",
+    algorithm: "Calibrated Ensembles",
     difficulty: "Intermediate",
     estimatedTime: "~25–30 min",
     summary:
-      "Compare single trees against bagged ensembles, analyse calibration, and inspect feature importances.",
+      "Evaluate cost-sensitive thresholds, probability calibration curves, and imbalanced default risk.",
     schematic: "forest",
   },
   {
@@ -82,24 +59,24 @@ const COMING_SOON_EXPERIMENTS: PreviewExperimentCard[] = [
 
 const EXPLORATION_PILLARS = [
   {
-    title: "Work with data",
-    detail: "Audit schema defects, clean real Pandas frames, and prevent leakage.",
+    title: "Any dataset",
+    detail: "Explore built-in labs or drop your own CSV with automatic schema inference.",
   },
   {
-    title: "Visualise patterns",
-    detail: "Inspect distributions, correlations, and custom bivariate slices.",
+    title: "Three ML modes",
+    detail: "Run Regression, Classification, or Unsupervised Clustering end to end.",
   },
   {
-    title: "Inspect models",
-    detail: "Explore extracted Scikit-learn tree splits, impurities, and leaves.",
+    title: "13 Scikit-learn models",
+    detail: "Inspect extracted trees, linear weights, confusion matrices, and 2D PCA clusters.",
   },
   {
-    title: "Run experiments",
-    detail: "Compare hyperparameters and trace live predictions step by step.",
+    title: "Live inference",
+    detail: "Auto-generated feature sliders stream real-time predictions and explanations.",
   },
 ];
 
-function MiniSchematic({ kind }: { kind: "tree" | PreviewExperimentCard["schematic"] }) {
+function MiniSchematic({ kind }: { kind: "tree" | "churn" | "clusters" | PreviewExperimentCard["schematic"] }) {
   if (kind === "tree") {
     return (
       <svg viewBox="0 0 240 88" className="h-24 w-full" aria-hidden="true">
@@ -118,18 +95,19 @@ function MiniSchematic({ kind }: { kind: "tree" | PreviewExperimentCard["schemat
 
   if (kind === "churn") {
     return (
-      <svg viewBox="0 0 240 88" className="h-24 w-full opacity-60" aria-hidden="true">
+      <svg viewBox="0 0 240 88" className="h-24 w-full" aria-hidden="true">
         <line x1="28" y1="74" x2="212" y2="74" stroke="#2b3a57" strokeWidth="1" />
         <line x1="28" y1="14" x2="28" y2="74" stroke="#2b3a57" strokeWidth="1" />
-        <path d="M32 70 C85 70, 96 18, 206 18" fill="none" stroke="#818cf8" strokeWidth="1.8" />
-        <line x1="120" y1="14" x2="120" y2="74" stroke="#475569" strokeDasharray="3 3" strokeWidth="1" />
+        <path d="M32 70 C85 70, 96 18, 206 18" fill="none" stroke="#818cf8" strokeWidth="2" />
+        <line x1="120" y1="14" x2="120" y2="74" stroke="#22d3ee" strokeDasharray="3 3" strokeWidth="1.2" />
+        <circle cx="120" cy="44" r="4" fill="#22d3ee" />
       </svg>
     );
   }
 
   if (kind === "clusters") {
     return (
-      <svg viewBox="0 0 240 88" className="h-24 w-full opacity-60" aria-hidden="true">
+      <svg viewBox="0 0 240 88" className="h-24 w-full" aria-hidden="true">
         {[
           [56, 32], [68, 24], [62, 42], [48, 36],
           [124, 58], [136, 52], [130, 66], [116, 62],
@@ -139,9 +117,9 @@ function MiniSchematic({ kind }: { kind: "tree" | PreviewExperimentCard["schemat
             key={idx}
             cx={cx}
             cy={cy}
-            r="3.2"
+            r="3.6"
             fill={idx < 4 ? "#22d3ee" : idx < 8 ? "#818cf8" : "#34d399"}
-            fillOpacity="0.7"
+            fillOpacity="0.85"
           />
         ))}
       </svg>
@@ -167,19 +145,8 @@ function MiniSchematic({ kind }: { kind: "tree" | PreviewExperimentCard["schemat
   if (kind === "forecast") {
     return (
       <svg viewBox="0 0 240 88" className="h-24 w-full opacity-60" aria-hidden="true">
-        <polyline
-          points="24,62 54,54 84,58 114,42 144,46"
-          fill="none"
-          stroke="#22d3ee"
-          strokeWidth="1.6"
-        />
-        <polyline
-          points="144,46 174,34 204,28 220,24"
-          fill="none"
-          stroke="#818cf8"
-          strokeDasharray="4 3"
-          strokeWidth="1.6"
-        />
+        <polyline points="24,62 54,54 84,58 114,42 144,46" fill="none" stroke="#22d3ee" strokeWidth="1.6" />
+        <polyline points="144,46 174,34 204,28 220,24" fill="none" stroke="#818cf8" strokeDasharray="4 3" strokeWidth="1.6" />
       </svg>
     );
   }
@@ -209,10 +176,20 @@ function MiniSchematic({ kind }: { kind: "tree" | PreviewExperimentCard["schemat
   );
 }
 
+function schematicForExperiment(exp: ExperimentMetadata): "tree" | "churn" | "clusters" {
+  if (exp.ml_task === "classification") return "churn";
+  if (exp.ml_task === "clustering") return "clusters";
+  return "tree";
+}
+
 type CategoryFilter = "All" | "Supervised" | "Unsupervised" | "Time Series";
 
 export function ExperimentGalleryPage() {
+  const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [filter, setFilter] = useState<CategoryFilter>("All");
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const {
     data: liveExperiments,
@@ -225,11 +202,59 @@ export function ExperimentGalleryPage() {
     queryFn: fetchExperimentCatalog,
   });
 
-  const showLive = filter === "All" || filter === "Supervised";
+  const csvMutation = useMutation({
+    mutationFn: uploadCsvExperimentSession,
+    onSuccess: (session) => {
+      setUploadError(null);
+      navigate(`/workspace/${session.session_id}`);
+    },
+    onError: (err: unknown) => {
+      setUploadError(err instanceof Error ? err.message : "Failed to upload CSV dataset.");
+    },
+  });
+
+  const processCsvFile = (file: File | null | undefined) => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setUploadError("Please select a valid .csv file.");
+      return;
+    }
+    setUploadError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === "string" ? reader.result : "";
+      csvMutation.mutate({
+        filename: file.name,
+        csv_content: content,
+      });
+    };
+    reader.onerror = () => setUploadError("Could not read the selected file.");
+    reader.readAsText(file);
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    processCsvFile(e.target.files?.[0]);
+    e.target.value = "";
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    processCsvFile(e.dataTransfer.files?.[0]);
+  };
+
+  const visibleLive = (liveExperiments ?? []).filter((exp) => {
+    if (filter === "All") return true;
+    if (filter === "Unsupervised") return exp.ml_task === "clustering";
+    if (filter === "Supervised") return exp.ml_task !== "clustering";
+    return false;
+  });
+
   const visiblePreviews =
     filter === "All"
       ? COMING_SOON_EXPERIMENTS
       : COMING_SOON_EXPERIMENTS.filter((c) => c.category === filter);
+
   const availableCount = liveExperiments?.length ?? 0;
 
   return (
@@ -244,20 +269,80 @@ export function ExperimentGalleryPage() {
               FastAPI · Pandas · Scikit-learn
             </span>
           </div>
-          <span className="font-mono text-[11px] text-lab-muted">PoC v0.2</span>
+          <span className="font-mono text-[11px] text-lab-muted">Multi-Task Engine v1.0</span>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-10">
-        {/* Product Introduction */}
-        <section className="mb-10 max-w-2xl">
-          <h2 className="text-2xl font-semibold tracking-tight text-lab-text sm:text-3xl">
-            Understand how machines learn.
-          </h2>
-          <p className="mt-2.5 text-sm leading-relaxed text-lab-muted">
-            Explore machine learning beyond the predictions. Experiment with data, understand
-            algorithms, inspect model behaviour, and discover how intelligent systems learn.
-          </p>
+        {/* Product Introduction + Custom CSV Upload Dropzone */}
+        <section className="mb-10 grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <h2 className="text-2xl font-semibold tracking-tight text-lab-text sm:text-3xl">
+              Understand how machines learn.
+            </h2>
+            <p className="mt-2.5 text-sm leading-relaxed text-lab-muted">
+              Explore machine learning beyond the predictions. Load a curated laboratory or upload
+              your own CSV dataset, choose Regression, Classification, or Clustering, compare real
+              Scikit-learn models, and inspect live predictions interactively.
+            </p>
+          </div>
+
+          <div className="lg:col-span-5">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`rounded-2xl border-2 border-dashed p-5 transition-colors ${
+                isDragging
+                  ? "border-lab-cyan bg-lab-cyan/10"
+                  : "border-lab-borderStrong bg-lab-surface hover:border-lab-cyan/60"
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-lab-cyan/15 text-lab-cyan">
+                  <FileSpreadsheet className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold text-lab-text">
+                    Bring your own CSV dataset
+                  </h3>
+                  <p className="mt-0.5 text-xs text-lab-muted">
+                    Drop a <code className="text-lab-cyan">.csv</code> file here or browse. Schema,
+                    target column, and task mode are auto-inferred and editable in Phase 1.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={csvMutation.isPending}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-lab-cyan px-3.5 py-1.5 text-xs font-semibold text-lab-bg transition-colors hover:bg-cyan-300 disabled:opacity-60"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {csvMutation.isPending ? "Loading CSV..." : "Upload CSV & Start"}
+                    </button>
+                    <span className="font-mono text-[10px] text-lab-dim">
+                      Up to 5 MB · In-memory
+                    </span>
+                  </div>
+                </div>
+              </div>
+              {uploadError && (
+                <p className="mt-3 rounded-lg border border-lab-rose/40 bg-lab-rose/10 px-3 py-1.5 text-xs text-lab-rose">
+                  {uploadError}
+                </p>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* Gallery Header & Filters */}
@@ -265,21 +350,18 @@ export function ExperimentGalleryPage() {
           <div className="flex items-baseline gap-3">
             <h3 className="text-sm font-semibold text-lab-text">Explore experiments</h3>
             <span className="font-mono text-[11px] text-lab-emerald">
-              {availableCount} available
-            </span>
-            <span className="hidden text-xs text-lab-dim sm:inline">
-              · Choose an experiment to inspect its details and enter the workspace.
+              {availableCount} interactive + CSV upload
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-lab-border bg-lab-surface p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-lab-border bg-lab-surface p-1">
             {(["All", "Supervised", "Unsupervised", "Time Series"] as CategoryFilter[]).map(
               (cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setFilter(cat)}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
                     filter === cat
                       ? "bg-lab-elevated text-lab-cyan"
                       : "text-lab-muted hover:text-lab-text"
@@ -308,61 +390,67 @@ export function ExperimentGalleryPage() {
 
         {!isLoading && !isError && (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {/* Live Interactive Experiment Card(s) */}
-            {showLive &&
-              liveExperiments?.map((exp) => (
-                <Link
-                  key={exp.id}
-                  to={`/experiments/${exp.id}`}
-                  className="group flex flex-col justify-between overflow-hidden rounded-xl border border-lab-cyan/40 bg-lab-surface transition-all hover:border-lab-cyan hover:bg-lab-elevated/35"
-                >
-                  <div>
-                    <div className="border-b border-lab-border bg-[#070b13] px-4 py-2">
-                      <MiniSchematic kind="tree" />
-                    </div>
-
-                    <div className="p-5">
-                      <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="text-lab-cyan">Regression</span>
-                        <span className="font-medium text-lab-emerald">Interactive</span>
-                      </div>
-
-                      <h4 className="mt-2 text-base font-semibold tracking-tight text-lab-text group-hover:text-lab-cyan">
-                        {exp.title}
-                      </h4>
-                      <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-lab-muted">
-                        Explore how decision trees learn patterns in property data and predict house
-                        prices across an 8-phase workflow.
-                      </p>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-lab-dim">
-                        <span>Decision Tree</span>
-                        <span>·</span>
-                        <span>{exp.difficulty}</span>
-                        <span>·</span>
-                        <span>~20–30 min</span>
-                      </div>
-                    </div>
+            {/* Live Interactive Experiment Cards (Regression, Classification, Clustering) */}
+            {visibleLive.map((exp) => (
+              <Link
+                key={exp.id}
+                to={`/experiments/${exp.id}`}
+                className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-lab-cyan/40 bg-lab-surface transition-all hover:border-lab-cyan hover:bg-lab-elevated/35"
+              >
+                <div>
+                  <div className="border-b border-lab-border bg-[#070b13] px-4 py-2">
+                    <MiniSchematic kind={schematicForExperiment(exp)} />
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-lab-border px-5 py-3 text-xs">
-                    <span className="font-mono text-[11px] text-lab-dim">
-                      {exp.dataset.record_count} synthetic rows
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-lab-cyan">
-                      View details
-                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                    </span>
+                  <div className="p-5">
+                    <div className="flex items-center justify-between font-mono text-[11px]">
+                      <span
+                        className={
+                          exp.ml_task === "clustering"
+                            ? "text-lab-emerald"
+                            : exp.ml_task === "classification"
+                              ? "text-lab-violet"
+                              : "text-lab-cyan"
+                        }
+                      >
+                        {exp.task_type}
+                      </span>
+                      <span className="font-medium text-lab-emerald">Interactive</span>
+                    </div>
+
+                    <h4 className="mt-2 text-base font-semibold tracking-tight text-lab-text group-hover:text-lab-cyan">
+                      {exp.title}
+                    </h4>
+                    <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-lab-muted">
+                      {exp.description}
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-lab-dim">
+                      <span>{exp.difficulty}</span>
+                      <span>·</span>
+                      <span>~{exp.estimated_minutes} min</span>
+                    </div>
                   </div>
-                </Link>
-              ))}
+                </div>
+
+                <div className="flex items-center justify-between border-t border-lab-border px-5 py-3 text-xs">
+                  <span className="font-mono text-[11px] text-lab-dim">
+                    {exp.dataset.record_count} synthetic rows
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-lab-cyan">
+                    View details
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+              </Link>
+            ))}
 
             {/* Planned / Coming Soon Preview Cards */}
             {visiblePreviews.map((card) => (
               <article
                 key={card.id}
                 aria-disabled="true"
-                className="flex flex-col justify-between overflow-hidden rounded-xl border border-lab-border bg-lab-surface/65 opacity-80"
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-lab-border bg-lab-surface/65 opacity-80"
               >
                 <div>
                   <div className="border-b border-lab-border bg-[#070b13]/70 px-4 py-2">

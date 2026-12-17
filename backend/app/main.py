@@ -34,6 +34,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router, prefix=settings.api_prefix)
     app.include_router(experiments.router, prefix=settings.api_prefix)
+    app.include_router(experiments.algorithms_router, prefix=settings.api_prefix)
     app.include_router(sessions.router, prefix=settings.api_prefix)
     app.include_router(cleaning_eda.router, prefix=settings.api_prefix)
     app.include_router(splitting_features.router, prefix=settings.api_prefix)

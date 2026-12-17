@@ -203,9 +203,9 @@ export function ExperimentDetailPage() {
 
                     <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-lab-border py-4 text-xs sm:grid-cols-4">
                       <div>
-                        <dt className="text-[11px] text-lab-dim">Algorithm</dt>
-                        <dd className="mt-0.5 font-mono font-medium text-lab-text">
-                          DecisionTree
+                        <dt className="text-[11px] text-lab-dim">Algorithms</dt>
+                        <dd className="mt-0.5 font-mono text-[11px] font-medium text-lab-text">
+                          {exp.algorithm}
                         </dd>
                       </div>
                       <div>
@@ -217,13 +217,15 @@ export function ExperimentDetailPage() {
                       <div>
                         <dt className="text-[11px] text-lab-dim">Schema</dt>
                         <dd className="mt-0.5 font-mono font-medium text-lab-text tabular-nums">
-                          {exp.dataset.feature_columns.length} features → {exp.dataset.target_column}
+                          {exp.dataset.target_column
+                            ? `${exp.dataset.feature_columns.length} features → ${exp.dataset.target_column}`
+                            : `${exp.dataset.feature_columns.length} features (unsupervised)`}
                         </dd>
                       </div>
                       <div>
                         <dt className="text-[11px] text-lab-dim">Est. time</dt>
                         <dd className="mt-0.5 font-mono font-medium text-lab-text tabular-nums">
-                          ~20–30 min
+                          ~{exp.estimated_minutes} min
                         </dd>
                       </div>
                     </dl>

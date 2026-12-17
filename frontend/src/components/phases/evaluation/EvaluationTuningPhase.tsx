@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Legend,
+  Line,
+  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -22,6 +24,7 @@ import {
   Play,
   Trash2,
 } from "lucide-react";
+import { fetchAlgorithmRegistry } from "../../../api/experiments";
 import {
   activateSavedRun,
   compareHyperparameterConfig,
@@ -31,7 +34,6 @@ import {
   saveCurrentComparisonRun,
 } from "../../../api/evaluationInference";
 import type { ExperimentSession } from "../../../types/experiment";
-import type { AlgorithmType, TreeCriterion } from "../../../types/modelTraining";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
 
@@ -49,6 +51,7 @@ const TOOLTIP_STYLE = {
 };
 
 const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
+const CLUSTER_COLORS = ["#22d3ee", "#818cf8", "#34d399", "#fbbf24", "#fb7185", "#a78bfa"];
 
 export function EvaluationTuningPhase({
   session,
@@ -56,14 +59,21 @@ export function EvaluationTuningPhase({
 }: EvaluationTuningPhaseProps) {
   const queryClient = useQueryClient();
 
-  const [compareAlgo, setCompareAlgo] = useState<AlgorithmType>("random_forest");
+  const [compareAlgo, setCompareAlgo] = useState<string>("");
   const [label, setLabel] = useState("");
-  const [maxDepth, setMaxDepth] = useState(6);
-  const [minSamplesSplit, setMinSamplesSplit] = useState(4);
-  const [minSamplesLeaf, setMinSamplesLeaf] = useState(2);
-  const criterion: TreeCriterion = "squared_error";
-  const [nEstimators, setNEstimators] = useState(50);
-  const [alpha, setAlpha] = useState(1.0);
+  const [paramA, setParamA] = useState<number>(6);
+
+  const { data: algorithms } = useQuery({
+    queryKey: ["algorithms", session.task_type],
+    queryFn: () => fetchAlgorithmRegistry(session.task_type),
+  });
+
+  useEffect(() => {
+    if (algorithms && algorithms.length > 0 && !algorithms.some((a) => a.id === compareAlgo)) {
+      const next = algorithms[1] ?? algorithms[0];
+      setCompareAlgo(next.id);
+    }
+  }, [algorithms, compareAlgo]);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["evaluation-overview", session.session_id],
@@ -82,22 +92,35 @@ export function EvaluationTuningPhase({
   });
 
   const compareMutation = useMutation({
-    mutationFn: () =>
-      compareHyperparameterConfig(session.session_id, {
+    mutationFn: () => {
+      const extra: Record<string, string | number | boolean | null> = {};
+      if (compareAlgo === "kmeans" || compareAlgo === "agglomerative") {
+        extra.n_clusters = Math.max(2, Math.min(10, Math.round(paramA)));
+      } else if (compareAlgo === "dbscan") {
+        extra.eps = Math.max(0.2, Number((paramA / 4).toFixed(2)));
+      } else if (compareAlgo === "knn_regressor" || compareAlgo === "knn_classifier") {
+        extra.n_neighbors = Math.max(1, Math.min(35, Math.round(paramA)));
+      } else if (compareAlgo === "logistic_regression") {
+        extra.C = Math.max(0.1, Number(paramA));
+      }
+
+      return compareHyperparameterConfig(session.session_id, {
         label: label.trim() || null,
         parameters: {
-          algorithm: compareAlgo,
-          max_depth: maxDepth,
-          min_samples_split: minSamplesSplit,
-          min_samples_leaf: minSamplesLeaf,
-          criterion,
+          algorithm: compareAlgo || algorithms?.[0]?.id || "decision_tree",
+          max_depth: Math.max(1, Math.min(15, Math.round(paramA))),
+          min_samples_split: 2,
+          min_samples_leaf: 1,
+          criterion: session.task_type === "classification" ? "gini" : "squared_error",
           random_state: 42,
-          n_estimators: nEstimators,
+          n_estimators: 50,
           fit_intercept: true,
-          alpha,
+          alpha: compareAlgo === "linear_regression" ? paramA : 0,
+          extra_params: extra,
         },
         activate: false,
-      }),
+      });
+    },
     onSuccess: (res) => {
       setLabel("");
       syncEval(res);
@@ -125,29 +148,34 @@ export function EvaluationTuningPhase({
   const isCompleted = phaseState?.status === "completed";
 
   if (isLoading) {
-    return <LoadingState label="Computing train/test evaluation metrics and residuals..." />;
+    return <LoadingState label="Computing task-specific evaluation diagnostics..." />;
   }
 
   if (isError || !data) {
     return (
       <ErrorState
         title="Model evaluation unavailable"
-        message={
-          error instanceof Error
-            ? error.message
-            : "Train a model in Phase 6 before evaluating."
-        }
+        message={error instanceof Error ? error.message : "Train a model in Phase 6 before evaluating."}
         onRetry={() => refetch()}
       />
     );
   }
 
-  const metricBarData = [
-    { metric: "MAE ($)", Train: data.train_metrics.mae, Test: data.test_metrics.mae },
-    { metric: "RMSE ($)", Train: data.train_metrics.rmse, Test: data.test_metrics.rmse },
-  ];
-
   const topImportances = data.feature_importances.filter((f) => f.importance > 0).slice(0, 10);
+  const uniqueClusterIds = Array.from(new Set(data.pca_points.map((p) => p.cluster))).sort((a, b) => a - b);
+
+  const primaryParamLabel =
+    compareAlgo === "linear_regression"
+      ? `alpha (${paramA})`
+      : compareAlgo === "logistic_regression"
+        ? `C (${paramA})`
+        : compareAlgo === "kmeans" || compareAlgo === "agglomerative"
+          ? `n_clusters (${Math.max(2, Math.min(10, Math.round(paramA)))})`
+          : compareAlgo === "dbscan"
+            ? `eps (${(paramA / 4).toFixed(2)})`
+            : compareAlgo.startsWith("knn")
+              ? `n_neighbors (${Math.round(paramA)})`
+              : `max_depth (${Math.round(paramA)})`;
 
   return (
     <div className="space-y-5">
@@ -161,11 +189,7 @@ export function EvaluationTuningPhase({
               {isCompleted ? "Completed" : "In progress"}
             </span>
             <span className="mx-2 text-lab-borderStrong">/</span>
-            <span className="text-lab-violet">
-              {data.algorithm_label}
-              {data.algorithm !== "linear_regression" &&
-                ` · Depth ${data.tree_depth} · ${data.leaf_count.toLocaleString()} leaves`}
-            </span>
+            <span className="text-lab-violet">{data.algorithm_label}</span>
           </div>
           <h2 className="mt-1 text-lg font-semibold tracking-tight text-lab-text">
             Model Evaluation &amp; Cross-Algorithm Comparison
@@ -185,11 +209,7 @@ export function EvaluationTuningPhase({
             }`}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            {completeMutation.isPending
-              ? "Saving..."
-              : isCompleted
-                ? "Completed"
-                : "Complete Phase 7"}
+            {completeMutation.isPending ? "Saving..." : isCompleted ? "Completed" : "Complete Phase 7"}
           </button>
 
           {isCompleted && (
@@ -204,222 +224,302 @@ export function EvaluationTuningPhase({
         </div>
       </div>
 
-      {/* Train vs Test Metrics Strip (MAE, MSE, RMSE, R2) */}
-      <div className="grid grid-cols-1 divide-y divide-lab-border overflow-hidden rounded-xl border border-lab-border bg-lab-surface sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-        {[
-          {
-            name: "R² score",
-            train: data.train_metrics.r2.toFixed(4),
-            test: data.test_metrics.r2.toFixed(4),
-            accent: "text-lab-emerald",
-          },
-          {
-            name: "RMSE",
-            train: `$${Math.round(data.train_metrics.rmse).toLocaleString()}`,
-            test: `$${Math.round(data.test_metrics.rmse).toLocaleString()}`,
-            accent: "text-lab-cyan",
-          },
-          {
-            name: "MAE",
-            train: `$${Math.round(data.train_metrics.mae).toLocaleString()}`,
-            test: `$${Math.round(data.test_metrics.mae).toLocaleString()}`,
-            accent: "text-lab-violet",
-          },
-          {
-            name: "MSE",
-            train: data.train_metrics.mse.toExponential(2),
-            test: data.test_metrics.mse.toExponential(2),
-            accent: "text-lab-amber",
-          },
-        ].map((m) => (
-          <div key={m.name} className="px-4 py-3.5">
-            <div className="text-[11px] font-medium text-lab-dim">{m.name}</div>
-            <div className="mt-1.5 flex items-baseline justify-between font-mono tabular-nums">
-              <div>
-                <div className="text-[10px] text-lab-muted">Test</div>
-                <div className={`text-lg font-semibold ${m.accent}`}>{m.test}</div>
+      {/* =================================================================== */}
+      {/* CLASSIFICATION EVALUATION                                           */}
+      {/* =================================================================== */}
+      {data.task_type === "classification" && data.classification_test_metrics && (
+        <>
+          <div className="grid grid-cols-2 divide-y divide-lab-border overflow-hidden rounded-xl border border-lab-border bg-lab-surface sm:grid-cols-5 lg:divide-x lg:divide-y-0">
+            {[
+              { name: "Test Accuracy", val: `${(data.classification_test_metrics.accuracy * 100).toFixed(1)}%`, sub: `Train ${((data.classification_train_metrics?.accuracy ?? 0) * 100).toFixed(1)}%`, accent: "text-lab-emerald" },
+              { name: "F1 Score", val: data.classification_test_metrics.f1.toFixed(3), sub: `Train ${data.classification_train_metrics?.f1.toFixed(3) ?? "—"}`, accent: "text-lab-cyan" },
+              { name: "Precision", val: data.classification_test_metrics.precision.toFixed(3), sub: "Positive predictive", accent: "text-lab-violet" },
+              { name: "Recall", val: data.classification_test_metrics.recall.toFixed(3), sub: "Sensitivity", accent: "text-lab-amber" },
+              { name: "ROC-AUC", val: data.classification_test_metrics.roc_auc?.toFixed(3) ?? "N/A", sub: "Binary separability", accent: "text-lab-cyan" },
+            ].map((m) => (
+              <div key={m.name} className="px-4 py-3.5">
+                <div className="text-[11px] text-lab-dim">{m.name}</div>
+                <div className={`mt-1 font-mono text-lg font-semibold tabular-nums ${m.accent}`}>{m.val}</div>
+                <div className="mt-0.5 font-mono text-[10px] text-lab-muted">{m.sub}</div>
               </div>
-              <div className="text-right">
-                <div className="text-[10px] text-lab-dim">Train</div>
-                <div className="text-sm font-medium text-lab-muted">{m.train}</div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {/* Confusion Matrix Heatmap */}
+            {data.confusion_matrix && (
+              <section className="rounded-xl border border-lab-border bg-lab-surface p-5">
+                <h3 className="mb-3 text-xs font-semibold text-lab-text">
+                  Confusion matrix (actual rows × predicted columns)
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-xs tabular-nums">
+                    <thead>
+                      <tr>
+                        <th className="p-2 text-left text-[10px] text-lab-dim">Actual \ Pred</th>
+                        {data.confusion_matrix.labels.map((lbl) => (
+                          <th key={lbl} className="p-2 text-center text-lab-cyan">
+                            {lbl}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.confusion_matrix.matrix.map((row, rIdx) => {
+                        const rowSum = row.reduce((a, b) => a + b, 0) || 1;
+                        return (
+                          <tr key={data.confusion_matrix!.labels[rIdx]}>
+                            <td className="p-2 font-semibold text-lab-text">
+                              {data.confusion_matrix!.labels[rIdx]}
+                            </td>
+                            {row.map((val, cIdx) => {
+                              const isDiag = rIdx === cIdx;
+                              const intensity = Math.min(0.85, 0.12 + (val / rowSum) * 0.7);
+                              return (
+                                <td
+                                  key={cIdx}
+                                  className="rounded-md border border-lab-border p-3 text-center font-semibold"
+                                  style={{
+                                    backgroundColor: isDiag
+                                      ? `rgba(52, 211, 153, ${intensity})`
+                                      : `rgba(251, 113, 133, ${intensity * 0.75})`,
+                                  }}
+                                >
+                                  <div>{val}</div>
+                                  <div className="text-[10px] font-normal text-lab-text/80">
+                                    {((val / rowSum) * 100).toFixed(0)}%
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {/* ROC Curve */}
+            <section className="rounded-xl border border-lab-border bg-lab-surface p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-lab-text">ROC curve (test set)</h3>
+                <span className="font-mono text-[10px] text-lab-cyan">
+                  AUC = {data.classification_test_metrics.roc_auc?.toFixed(3) ?? "Multiclass"}
+                </span>
               </div>
-            </div>
+              {data.roc_curve.length > 0 ? (
+                <div className="h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data.roc_curve} margin={{ top: 8, right: 16, bottom: 12, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                      <XAxis dataKey="fpr" type="number" domain={[0, 1]} tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                      <YAxis dataKey="tpr" type="number" domain={[0, 1]} tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                      <Tooltip contentStyle={TOOLTIP_STYLE} />
+                      <Line type="monotone" dataKey="tpr" stroke="#22d3ee" strokeWidth={2.2} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <EmptyState
+                  title="ROC curve applies to binary classifiers with probability output"
+                  description="Inspect the Confusion Matrix and F1/Accuracy metrics on the left."
+                />
+              )}
+            </section>
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
-      {/* Row 1: Actual vs Predicted + Residual Distribution */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <section className="rounded-xl border border-lab-border bg-lab-surface p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-lab-text">
-              Actual vs. predicted price (test set)
-            </h3>
-            <span className="font-mono text-[10px] text-lab-dim">
-              n = {data.actual_vs_predicted.length} test rows
-            </span>
+      {/* =================================================================== */}
+      {/* CLUSTERING EVALUATION                                               */}
+      {/* =================================================================== */}
+      {data.task_type === "clustering" && data.clustering_metrics && (
+        <>
+          <div className="grid grid-cols-2 divide-y divide-lab-border overflow-hidden rounded-xl border border-lab-border bg-lab-surface sm:grid-cols-4 lg:divide-x lg:divide-y-0">
+            {[
+              { name: "Silhouette score", val: data.clustering_metrics.silhouette?.toFixed(4) ?? "N/A", sub: "Higher is better (-1 to +1)", accent: "text-lab-emerald" },
+              { name: "Davies-Bouldin", val: data.clustering_metrics.davies_bouldin?.toFixed(4) ?? "N/A", sub: "Lower is better", accent: "text-lab-cyan" },
+              { name: "Clusters found", val: String(data.clustering_metrics.n_clusters), sub: `Noise points: ${data.clustering_metrics.noise_count}`, accent: "text-lab-violet" },
+              { name: "Inertia (SSE)", val: data.clustering_metrics.inertia !== null ? Math.round(data.clustering_metrics.inertia).toLocaleString() : "N/A", sub: "K-Means compactness", accent: "text-lab-amber" },
+            ].map((m) => (
+              <div key={m.name} className="px-4 py-3.5">
+                <div className="text-[11px] text-lab-dim">{m.name}</div>
+                <div className={`mt-1 font-mono text-lg font-semibold tabular-nums ${m.accent}`}>{m.val}</div>
+                <div className="mt-0.5 font-mono text-[10px] text-lab-muted">{m.sub}</div>
+              </div>
+            ))}
           </div>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 8, right: 16, bottom: 12, left: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
-                <XAxis
-                  type="number"
-                  dataKey="actual"
-                  name="Actual"
-                  tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
-                  tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
-                />
-                <YAxis
-                  type="number"
-                  dataKey="predicted"
-                  name="Predicted"
-                  tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
-                  tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
-                />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  formatter={(v: number, name: string) => [`$${Math.round(v).toLocaleString()}`, name]}
-                />
-                <Scatter data={data.actual_vs_predicted} fill="#22d3ee" fillOpacity={0.7} />
-              </ScatterChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
 
-        <section className="rounded-xl border border-lab-border bg-lab-surface p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-lab-text">
-              Residual distribution (actual − predicted)
-            </h3>
-            <span className="font-mono text-[10px] text-lab-dim">Centered near $0 is ideal</span>
-          </div>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.residual_histogram} margin={{ top: 8, right: 8, left: -12, bottom: 26 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
-                <XAxis
-                  dataKey="bin_label"
-                  angle={-26}
-                  textAnchor="end"
-                  height={48}
-                  interval={0}
-                  tick={{ fill: "#94a3b8", fontSize: 9, fontFamily: "JetBrains Mono" }}
-                />
-                <YAxis tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
-                <Bar dataKey="count" fill="#818cf8" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      </div>
+          {data.pca_points.length > 0 && (
+            <section className="rounded-xl border border-lab-border bg-lab-surface p-5">
+              <h3 className="mb-3 text-xs font-semibold text-lab-text">2D PCA cluster separation map</h3>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 8, right: 16, bottom: 12, left: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                    <XAxis type="number" dataKey="x" name="PC1" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <YAxis type="number" dataKey="y" name="PC2" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    {uniqueClusterIds.map((cid, idx) => (
+                      <Scatter
+                        key={cid}
+                        name={cid === -1 ? "Noise (-1)" : `Cluster ${cid}`}
+                        data={data.pca_points.filter((p) => p.cluster === cid)}
+                        fill={cid === -1 ? "#64748b" : CLUSTER_COLORS[idx % CLUSTER_COLORS.length]}
+                        fillOpacity={0.8}
+                      />
+                    ))}
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          )}
+        </>
+      )}
 
-      {/* Row 2: Prediction Errors Scatter + Train vs Test Error Bar + Feature Importance */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <section className="rounded-xl border border-lab-border bg-lab-surface p-4 xl:col-span-5">
-          <h3 className="mb-3 text-xs font-semibold text-lab-text">
-            Prediction errors vs. predicted price
-          </h3>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 8, right: 14, bottom: 10, left: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
-                <XAxis
-                  type="number"
-                  dataKey="predicted"
-                  name="Predicted"
-                  tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
-                  tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
-                />
-                <YAxis
-                  type="number"
-                  dataKey="residual"
-                  name="Residual"
-                  tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
-                  tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
-                />
-                <ReferenceLine y={0} stroke="#34d399" strokeDasharray="4 4" />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  formatter={(v: number, name: string) => [`$${Math.round(v).toLocaleString()}`, name]}
-                />
-                <Scatter data={data.actual_vs_predicted} fill="#fbbf24" fillOpacity={0.72} />
-              </ScatterChart>
-            </ResponsiveContainer>
+      {/* =================================================================== */}
+      {/* REGRESSION EVALUATION                                               */}
+      {/* =================================================================== */}
+      {data.task_type === "regression" && (
+        <>
+          <div className="grid grid-cols-1 divide-y divide-lab-border overflow-hidden rounded-xl border border-lab-border bg-lab-surface sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+            {[
+              { name: "R² score", train: data.train_metrics.r2.toFixed(4), test: data.test_metrics.r2.toFixed(4), accent: "text-lab-emerald" },
+              { name: "RMSE", train: Math.round(data.train_metrics.rmse).toLocaleString(), test: Math.round(data.test_metrics.rmse).toLocaleString(), accent: "text-lab-cyan" },
+              { name: "MAE", train: Math.round(data.train_metrics.mae).toLocaleString(), test: Math.round(data.test_metrics.mae).toLocaleString(), accent: "text-lab-violet" },
+              { name: "MSE", train: data.train_metrics.mse.toExponential(2), test: data.test_metrics.mse.toExponential(2), accent: "text-lab-amber" },
+            ].map((m) => (
+              <div key={m.name} className="px-4 py-3.5">
+                <div className="text-[11px] font-medium text-lab-dim">{m.name}</div>
+                <div className="mt-1.5 flex items-baseline justify-between font-mono tabular-nums">
+                  <div>
+                    <div className="text-[10px] text-lab-muted">Test</div>
+                    <div className={`text-lg font-semibold ${m.accent}`}>{m.test}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] text-lab-dim">Train</div>
+                    <div className="text-sm font-medium text-lab-muted">{m.train}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-        </section>
 
-        <section className="rounded-xl border border-lab-border bg-lab-surface p-4 xl:col-span-3">
-          <div className="mb-3 flex items-center gap-1.5">
-            <Activity className="h-3.5 w-3.5 text-lab-cyan" />
-            <h3 className="text-xs font-semibold text-lab-text">Train vs. test error</h3>
-          </div>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={metricBarData} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
-                <XAxis dataKey="metric" tick={{ fill: "#cbd5e1", fontSize: 10, fontFamily: "JetBrains Mono" }} />
-                <YAxis
-                  tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
-                  tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
-                />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  cursor={BAR_CURSOR}
-                  formatter={(v: number) => [`$${Math.round(v).toLocaleString()}`, ""]}
-                />
-                <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="Train" fill="#22d3ee" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="Test" fill="#fb7185" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <section className="rounded-xl border border-lab-border bg-lab-surface p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-lab-text">Actual vs. predicted (test set)</h3>
+                <span className="font-mono text-[10px] text-lab-dim">
+                  n = {data.actual_vs_predicted.length} rows
+                </span>
+              </div>
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 8, right: 16, bottom: 12, left: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                    <XAxis type="number" dataKey="actual" name="Actual" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <YAxis type="number" dataKey="predicted" name="Predicted" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Scatter data={data.actual_vs_predicted} fill="#22d3ee" fillOpacity={0.7} />
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
 
-        <section className="rounded-xl border border-lab-border bg-lab-surface p-4 xl:col-span-4">
-          <div className="mb-3 flex items-center gap-1.5">
-            <BarChart3 className="h-3.5 w-3.5 text-lab-violet" />
-            <h3 className="text-xs font-semibold text-lab-text">Feature importance</h3>
+            <section className="rounded-xl border border-lab-border bg-lab-surface p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-lab-text">Residual distribution (actual − predicted)</h3>
+                <span className="font-mono text-[10px] text-lab-dim">Centered near 0 is ideal</span>
+              </div>
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={data.residual_histogram} margin={{ top: 8, right: 8, left: -12, bottom: 26 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                    <XAxis dataKey="bin_label" angle={-26} textAnchor="end" height={48} interval={0} tick={{ fill: "#94a3b8", fontSize: 9 }} />
+                    <YAxis tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <Bar dataKey="count" fill="#818cf8" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
           </div>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={topImportances}
-                layout="vertical"
-                margin={{ top: 4, right: 12, left: 6, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
-                <XAxis
-                  type="number"
-                  tickFormatter={(v: number) => `${(v * 100).toFixed(0)}%`}
-                  tick={{ fill: "#94a3b8", fontSize: 9, fontFamily: "JetBrains Mono" }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="feature"
-                  width={118}
-                  tick={{ fill: "#cbd5e1", fontSize: 9, fontFamily: "JetBrains Mono" }}
-                />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  cursor={BAR_CURSOR}
-                  formatter={(v: number) => [`${(v * 100).toFixed(2)}%`, "Importance"]}
-                />
-                <Bar dataKey="importance" fill="#818cf8" radius={[0, 3, 3, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      </div>
 
-      {/* Multi-Algorithm & Hyperparameter Comparison Lab */}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+            <section className="rounded-xl border border-lab-border bg-lab-surface p-4 xl:col-span-5">
+              <h3 className="mb-3 text-xs font-semibold text-lab-text">Prediction errors vs. predicted</h3>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 8, right: 14, bottom: 10, left: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                    <XAxis type="number" dataKey="predicted" name="Predicted" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <YAxis type="number" dataKey="residual" name="Residual" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <ReferenceLine y={0} stroke="#34d399" strokeDasharray="4 4" />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Scatter data={data.actual_vs_predicted} fill="#fbbf24" fillOpacity={0.72} />
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-lab-border bg-lab-surface p-4 xl:col-span-3">
+              <div className="mb-3 flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5 text-lab-cyan" />
+                <h3 className="text-xs font-semibold text-lab-text">Train vs. test error</h3>
+              </div>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={[
+                      { metric: "MAE", Train: data.train_metrics.mae, Test: data.test_metrics.mae },
+                      { metric: "RMSE", Train: data.train_metrics.rmse, Test: data.test_metrics.rmse },
+                    ]}
+                    margin={{ top: 8, right: 8, left: 0, bottom: 8 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                    <XAxis dataKey="metric" tick={{ fill: "#cbd5e1", fontSize: 10 }} />
+                    <YAxis tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    <Bar dataKey="Train" fill="#22d3ee" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="Test" fill="#fb7185" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-lab-border bg-lab-surface p-4 xl:col-span-4">
+              <div className="mb-3 flex items-center gap-1.5">
+                <BarChart3 className="h-3.5 w-3.5 text-lab-violet" />
+                <h3 className="text-xs font-semibold text-lab-text">Feature importance</h3>
+              </div>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={topImportances} layout="vertical" margin={{ top: 4, right: 12, left: 6, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
+                    <XAxis type="number" tickFormatter={(v: number) => `${(v * 100).toFixed(0)}%`} tick={{ fill: "#94a3b8", fontSize: 9 }} />
+                    <YAxis type="category" dataKey="feature" width={118} tick={{ fill: "#cbd5e1", fontSize: 9 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <Bar dataKey="importance" fill="#818cf8" radius={[0, 3, 3, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+
+      {/* =================================================================== */}
+      {/* CROSS-ALGORITHM COMPARISON LAB (Works for ALL 3 Task Modes)         */}
+      {/* =================================================================== */}
       <section className="rounded-xl border border-lab-border bg-lab-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-lab-border pb-3">
           <div className="flex items-center gap-2">
             <GitCompare className="h-4 w-4 text-lab-cyan" />
             <h3 className="text-xs font-semibold text-lab-text">
-              Model &amp; hyperparameter comparison lab ({data.saved_runs.length}/8 saved)
+              Cross-algorithm comparison lab ({data.saved_runs.length}/8 saved)
             </h3>
           </div>
 
@@ -434,18 +534,19 @@ export function EvaluationTuningPhase({
           </button>
         </div>
 
-        {/* Quick Compare New Configuration Form */}
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="block font-mono text-[10px] text-lab-muted">Algorithm</label>
             <select
               value={compareAlgo}
-              onChange={(e) => setCompareAlgo(e.target.value as AlgorithmType)}
+              onChange={(e) => setCompareAlgo(e.target.value)}
               className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-2.5 py-1.5 font-mono text-xs text-lab-text"
             >
-              <option value="decision_tree">Decision Tree</option>
-              <option value="linear_regression">Linear / Ridge</option>
-              <option value="random_forest">Random Forest</option>
+              {algorithms?.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -455,91 +556,23 @@ export function EvaluationTuningPhase({
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. RF 50 trees"
+              placeholder="e.g. Benchmark run"
               className="mt-1 w-full rounded-lg border border-lab-borderStrong bg-lab-bg px-2.5 py-1.5 text-xs text-lab-text placeholder:text-lab-dim"
             />
           </div>
 
-          {compareAlgo === "linear_regression" ? (
-            <div className="lg:col-span-3">
-              <div className="flex items-center justify-between font-mono text-[10px] text-lab-muted">
-                <span>L2 penalty (alpha)</span>
-                <span className="text-lab-cyan tabular-nums">
-                  {alpha === 0 ? "0 (OLS)" : alpha.toFixed(1)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={0.5}
-                value={alpha}
-                onChange={(e) => setAlpha(Number(e.target.value))}
-                className="mt-2.5 w-full accent-cyan-400"
-              />
-            </div>
-          ) : (
-            <>
-              {compareAlgo === "random_forest" ? (
-                <div>
-                  <label className="block font-mono text-[10px] text-lab-muted">
-                    n_estimators ({nEstimators})
-                  </label>
-                  <input
-                    type="range"
-                    min={10}
-                    max={150}
-                    step={5}
-                    value={nEstimators}
-                    onChange={(e) => setNEstimators(Number(e.target.value))}
-                    className="mt-2.5 w-full accent-cyan-400"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="block font-mono text-[10px] text-lab-muted">
-                    min_samples_split ({minSamplesSplit})
-                  </label>
-                  <input
-                    type="range"
-                    min={2}
-                    max={30}
-                    value={minSamplesSplit}
-                    onChange={(e) => setMinSamplesSplit(Number(e.target.value))}
-                    className="mt-2.5 w-full accent-cyan-400"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block font-mono text-[10px] text-lab-muted">
-                  max_depth ({maxDepth})
-                </label>
-                <input
-                  type="range"
-                  min={1}
-                  max={15}
-                  value={maxDepth}
-                  onChange={(e) => setMaxDepth(Number(e.target.value))}
-                  className="mt-2.5 w-full accent-cyan-400"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[10px] text-lab-muted">
-                  min_samples_leaf ({minSamplesLeaf})
-                </label>
-                <input
-                  type="range"
-                  min={1}
-                  max={20}
-                  value={minSamplesLeaf}
-                  onChange={(e) => setMinSamplesLeaf(Number(e.target.value))}
-                  className="mt-2.5 w-full accent-cyan-400"
-                />
-              </div>
-            </>
-          )}
+          <div>
+            <label className="block font-mono text-[10px] text-lab-muted">{primaryParamLabel}</label>
+            <input
+              type="range"
+              min={1}
+              max={15}
+              step={1}
+              value={paramA}
+              onChange={(e) => setParamA(Number(e.target.value))}
+              className="mt-2.5 w-full accent-cyan-400"
+            />
+          </div>
 
           <div className="flex items-end">
             <button
@@ -554,24 +587,11 @@ export function EvaluationTuningPhase({
           </div>
         </div>
 
-        {(compareMutation.isError || saveCurrentMutation.isError) && (
-          <div className="mt-3">
-            <ErrorState
-              title="Comparison run failed"
-              message={
-                ((compareMutation.error ?? saveCurrentMutation.error) as Error)?.message ??
-                "Error saving configuration"
-              }
-            />
-          </div>
-        )}
-
-        {/* Saved Configurations Table */}
         <div className="mt-4">
           {data.saved_runs.length === 0 ? (
             <EmptyState
-              title="No configurations saved for comparison yet"
-              description="Click 'Save Active Model' or benchmark Decision Tree, Linear/Ridge, and Random Forest side by side using 'Train & Compare'."
+              title="No models saved for comparison yet"
+              description="Click 'Save Active Model' or benchmark any other algorithm from the registry side by side."
             />
           ) : (
             <div className="overflow-x-auto rounded-lg border border-lab-border">
@@ -580,11 +600,11 @@ export function EvaluationTuningPhase({
                   <tr>
                     <th className="px-3 py-2">Configuration</th>
                     <th className="px-3 py-2">Algorithm</th>
-                    <th className="px-3 py-2 text-right">Structure</th>
-                    <th className="px-3 py-2 text-right text-lab-cyan">Train R²</th>
-                    <th className="px-3 py-2 text-right text-lab-emerald">Test R²</th>
-                    <th className="px-3 py-2 text-right text-lab-cyan">Train RMSE</th>
-                    <th className="px-3 py-2 text-right text-lab-violet">Test RMSE</th>
+                    <th className="px-3 py-2 text-right text-lab-cyan">Train Score</th>
+                    <th className="px-3 py-2 text-right text-lab-emerald">
+                      {data.saved_runs[0]?.primary_metric_name ?? "Test Score"}
+                    </th>
+                    <th className="px-3 py-2 text-right">Fit Time</th>
                     <th className="px-3 py-2 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -596,31 +616,20 @@ export function EvaluationTuningPhase({
                           <span className="font-semibold text-lab-text">{run.label}</span>
                           {run.is_active && <StatusBadge tone="emerald">ACTIVE</StatusBadge>}
                         </div>
-                        <div className="text-[10px] text-lab-dim">
-                          {run.algorithm === "linear_regression"
-                            ? `alpha=${run.parameters.alpha ?? 0} · intercept=${run.parameters.fit_intercept !== false ? "on" : "off"}`
-                            : `${run.parameters.criterion} · split=${run.parameters.min_samples_split} · leaf=${run.parameters.min_samples_leaf}`}
-                        </div>
                       </td>
                       <td className="px-3 py-2 text-lab-muted">{run.algorithm_label}</td>
-                      <td className="px-3 py-2 text-right text-lab-muted">
-                        {run.algorithm === "linear_regression"
-                          ? "Linear"
-                          : run.algorithm === "random_forest"
-                            ? `d̄=${run.tree_depth} · ${run.leaf_count.toLocaleString()} leaves`
-                            : `${run.tree_depth} / ${run.node_count} / ${run.leaf_count}`}
-                      </td>
                       <td className="px-3 py-2 text-right text-lab-cyan">
-                        {run.train_metrics.r2.toFixed(4)}
+                        {run.task_type === "classification"
+                          ? `${(run.train_primary_metric * 100).toFixed(1)}%`
+                          : run.train_primary_metric.toFixed(4)}
                       </td>
                       <td className="px-3 py-2 text-right font-semibold text-lab-emerald">
-                        {run.test_metrics.r2.toFixed(4)}
+                        {run.task_type === "classification"
+                          ? `${(run.test_primary_metric * 100).toFixed(1)}%`
+                          : run.test_primary_metric.toFixed(4)}
                       </td>
                       <td className="px-3 py-2 text-right text-lab-muted">
-                        ${Math.round(run.train_metrics.rmse).toLocaleString()}
-                      </td>
-                      <td className="px-3 py-2 text-right font-semibold text-lab-violet">
-                        ${Math.round(run.test_metrics.rmse).toLocaleString()}
+                        {run.training_duration_ms.toFixed(1)} ms
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1.5">
@@ -639,7 +648,6 @@ export function EvaluationTuningPhase({
                             disabled={deleteMutation.isPending}
                             onClick={() => deleteMutation.mutate(run.run_id)}
                             className="rounded-md border border-lab-borderStrong p-1 text-lab-dim hover:border-lab-rose/50 hover:text-lab-rose"
-                            title="Remove comparison run"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>

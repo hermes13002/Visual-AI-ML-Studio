@@ -1,11 +1,13 @@
-"""Pydantic schemas for Phase 7 (Evaluation & Tuning) and Phase 8 (Live Inference)."""
+"""Pydantic schemas for Phase 7 (Multi-Task Evaluation & Comparison) and Phase 8 (Dynamic Live Inference)."""
 
 from datetime import datetime
 from typing import Any
 from pydantic import BaseModel, Field
 
+from app.schemas.common import TaskType
 from app.schemas.model_training import (
-    AlgorithmType,
+    ClusterPoint2D,
+    ClusterProfileItem,
     DecisionPathStep,
     FeatureImportanceItem,
     TrainModelRequest,
@@ -20,10 +22,36 @@ from app.schemas.session import ExperimentSessionResponse
 # ---------------------------------------------------------------------------
 
 class RegressionMetricSet(BaseModel):
-    mae: float
-    mse: float
-    rmse: float
-    r2: float
+    mae: float = 0.0
+    mse: float = 0.0
+    rmse: float = 0.0
+    r2: float = 0.0
+
+
+class ClassificationMetricSet(BaseModel):
+    accuracy: float
+    precision: float
+    recall: float
+    f1: float
+    roc_auc: float | None = None
+
+
+class ConfusionMatrixData(BaseModel):
+    labels: list[str]
+    matrix: list[list[int]]
+
+
+class RocPoint(BaseModel):
+    fpr: float
+    tpr: float
+
+
+class ClusteringMetricSet(BaseModel):
+    silhouette: float | None = None
+    davies_bouldin: float | None = None
+    inertia: float | None = None
+    n_clusters: int = 0
+    noise_count: int = 0
 
 
 class ActualPredictedPoint(BaseModel):
@@ -37,10 +65,14 @@ class ActualPredictedPoint(BaseModel):
 class SavedComparisonRun(BaseModel):
     run_id: str
     label: str
-    algorithm: AlgorithmType = "decision_tree"
+    task_type: TaskType = "regression"
+    algorithm: str = "decision_tree"
     algorithm_label: str = "DecisionTreeRegressor"
     created_at: datetime
     parameters: TrainModelRequest
+    primary_metric_name: str = "Test R²"
+    train_primary_metric: float = 0.0
+    test_primary_metric: float = 0.0
     train_metrics: RegressionMetricSet
     test_metrics: RegressionMetricSet
     tree_depth: int
@@ -59,7 +91,8 @@ class CompareConfigRequest(BaseModel):
 class EvaluationOverviewResponse(BaseModel):
     session: ExperimentSessionResponse
     trained: bool
-    algorithm: AlgorithmType = "decision_tree"
+    task_type: TaskType = "regression"
+    algorithm: str = "decision_tree"
     algorithm_label: str = "DecisionTreeRegressor"
     active_parameters: TrainModelRequest
     train_metrics: RegressionMetricSet
@@ -74,10 +107,19 @@ class EvaluationOverviewResponse(BaseModel):
     largest_errors: list[ActualPredictedPoint]
     feature_importances: list[FeatureImportanceItem]
     saved_runs: list[SavedComparisonRun]
+    # Classification-specific
+    classification_train_metrics: ClassificationMetricSet | None = None
+    classification_test_metrics: ClassificationMetricSet | None = None
+    confusion_matrix: ConfusionMatrixData | None = None
+    roc_curve: list[RocPoint] = Field(default_factory=list)
+    # Clustering-specific
+    clustering_metrics: ClusteringMetricSet | None = None
+    pca_points: list[ClusterPoint2D] = Field(default_factory=list)
+    cluster_profiles: list[ClusterProfileItem] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
-# Phase 8: Live Inference Schemas
+# Phase 8: Live Inference Schemas (Legacy House Price + Dynamic Any-Dataset)
 # ---------------------------------------------------------------------------
 
 class LiveInferenceRequest(BaseModel):
@@ -89,6 +131,29 @@ class LiveInferenceRequest(BaseModel):
     distance_to_city_centre: float = Field(..., ge=0, le=200)
 
 
+class DynamicInferenceRequest(BaseModel):
+    features: dict[str, Any]
+
+
+class FeatureInputField(BaseModel):
+    name: str
+    kind: str
+    min: float | None = None
+    max: float | None = None
+    default: Any = None
+    step: float | None = None
+    options: list[str] = Field(default_factory=list)
+
+
+class InferenceSchemaResponse(BaseModel):
+    session_id: str
+    task_type: TaskType
+    target_column: str | None = None
+    algorithm: str
+    algorithm_label: str
+    fields: list[FeatureInputField]
+
+
 class LinearContributionItem(BaseModel):
     feature: str
     value: float
@@ -96,11 +161,26 @@ class LinearContributionItem(BaseModel):
     contribution: float
 
 
+class ClassProbabilityItem(BaseModel):
+    label: str
+    probability: float
+
+
+class CentroidDistanceItem(BaseModel):
+    cluster: int
+    distance: float
+
+
 class LiveInferenceResponse(BaseModel):
     session: ExperimentSessionResponse
-    algorithm: AlgorithmType = "decision_tree"
+    task_type: TaskType = "regression"
+    algorithm: str = "decision_tree"
     algorithm_label: str = "DecisionTreeRegressor"
-    predicted_price: float
+    predicted_price: float = 0.0
+    predicted_label: str | None = None
+    class_probabilities: list[ClassProbabilityItem] = Field(default_factory=list)
+    assigned_cluster: int | None = None
+    centroid_distances: list[CentroidDistanceItem] = Field(default_factory=list)
     input_features: dict[str, Any]
     derived_features_computed: dict[str, Any]
     # Tree / Forest path explainability
@@ -111,7 +191,7 @@ class LiveInferenceResponse(BaseModel):
     node_ids: list[int] = Field(default_factory=list)
     steps: list[DecisionPathStep] = Field(default_factory=list)
     tree_nodes: list[TreeNodeData] = Field(default_factory=list)
-    # Linear / Ridge additive explainability
+    # Linear / Ridge / Logistic additive explainability
     linear_intercept: float | None = None
     linear_contributions: list[LinearContributionItem] = Field(default_factory=list)
     # Random Forest ensemble spread

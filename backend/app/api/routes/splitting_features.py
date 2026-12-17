@@ -80,7 +80,7 @@ def _serialize_feature_state(session_id: str, bundle: dict) -> FeatureEngineerin
         session=session_manager.serialize_session(session),
         base_features=bundle["base_features"],
         active_derived_features=active,
-        catalog=build_feature_catalog(active),
+        catalog=build_feature_catalog(active, available_columns=bundle["base_features"]),
         encoded_feature_names=bundle["encoded_feature_names"],
         encoded_feature_count=len(bundle["encoded_feature_names"]),
         train_shape=list(bundle["X_train_encoded"].shape),
@@ -102,7 +102,13 @@ def get_splitting_state(session_id: str) -> SplitPreprocessingResponse:
 
     # Preview default 80/20 split without marking Phase 4 completed yet
     _, active_df = session.active_dataframe()
-    preview_bundle = execute_train_test_split_and_preprocess(active_df, SplitConfigRequest())
+    preview_bundle = execute_train_test_split_and_preprocess(
+        active_df,
+        SplitConfigRequest(),
+        task_type=session.task_type,
+        target_column=session.target_column,
+        ignored_columns=session.ignored_columns,
+    )
     return _serialize_split_response(session_id, preview_bundle, configured=False)
 
 

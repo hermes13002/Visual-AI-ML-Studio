@@ -64,12 +64,32 @@ def compute_eda_overview(
     session_id: str,
     stage: str,
     df: pd.DataFrame,
+    target_column: str | None = "price",
 ) -> EdaOverviewResponse:
-    """Generate all standard Phase 3 EDA visualisations from the current working dataset."""
-    price_hist = _build_histogram(df["price"], "price", bins=12) if "price" in df.columns else []
-    area_hist = _build_histogram(df["area_sqm"], "area_sqm", bins=12) if "area_sqm" in df.columns else []
+    """Generate all standard Phase 3 EDA visualisations dynamically from the current working dataset."""
+    num_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
+    cat_cols = [c for c in df.columns if c not in num_cols]
 
-    # Bedroom frequency + average price
+    primary_num = (
+        "price"
+        if "price" in num_cols
+        else (target_column if target_column in num_cols else (num_cols[0] if num_cols else None))
+    )
+    secondary_num = (
+        "area_sqm"
+        if "area_sqm" in num_cols
+        else next((c for c in num_cols if c != primary_num), primary_num)
+    )
+    primary_cat = (
+        "location"
+        if "location" in cat_cols
+        else (cat_cols[0] if cat_cols else None)
+    )
+
+    price_hist = _build_histogram(df[primary_num], primary_num, bins=12) if primary_num else []
+    area_hist = _build_histogram(df[secondary_num], secondary_num, bins=12) if secondary_num else []
+
+    # Bedroom / category frequency + average primary numeric metric
     bedroom_freq: list[BedroomFrequencyPoint] = []
     if "bedrooms" in df.columns:
         valid_bed = df.dropna(subset=["bedrooms"]).copy()
@@ -83,63 +103,78 @@ def compute_eda_overview(
                     avg_price=avg_p,
                 )
             )
+    elif primary_cat is not None:
+        valid_cat = df.dropna(subset=[primary_cat])
+        for cat_val, grp in valid_cat.groupby(primary_cat):
+            avg_v = (
+                _safe_float(float(grp[primary_num].dropna().mean()))
+                if primary_num and grp[primary_num].notna().any()
+                else 0.0
+            )
+            bedroom_freq.append(
+                BedroomFrequencyPoint(
+                    bedrooms=str(cat_val),
+                    count=int(len(grp)),
+                    avg_price=avg_v,
+                )
+            )
 
-    # Area vs Price scatter
+    # Scatter: secondary_num vs primary_num
     scatter_points: list[ScatterPoint] = []
     area_price_corr = 0.0
-    if "area_sqm" in df.columns and "price" in df.columns:
-        valid_ap = df.dropna(subset=["area_sqm", "price"])
+    if secondary_num and primary_num and secondary_num != primary_num:
+        valid_ap = df.dropna(subset=[secondary_num, primary_num])
         if len(valid_ap) > 2:
             area_price_corr = _safe_float(
-                float(valid_ap["area_sqm"].astype(float).corr(valid_ap["price"].astype(float))),
+                float(valid_ap[secondary_num].astype(float).corr(valid_ap[primary_num].astype(float))),
                 4,
             )
-        for _, row in valid_ap.iterrows():
-            loc = None if ("location" not in df.columns or pd.isna(row["location"])) else str(row["location"])
+        sample_ap = valid_ap if len(valid_ap) <= 1000 else valid_ap.iloc[:1000]
+        for _, row in sample_ap.iterrows():
+            lbl = None if (primary_cat is None or pd.isna(row[primary_cat])) else str(row[primary_cat])
             scatter_points.append(
                 ScatterPoint(
-                    x=round(float(row["area_sqm"]), 2),
-                    y=round(float(row["price"]), 2),
-                    label=loc,
+                    x=round(float(row[secondary_num]), 2),
+                    y=round(float(row[primary_num]), 2),
+                    label=lbl,
                 )
             )
 
     # Numerical correlation heatmap
-    num_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
-    num_df = df[num_cols].astype(float)
-    corr_df = num_df.corr().fillna(0.0)
+    num_df = df[num_cols].astype(float) if num_cols else pd.DataFrame()
+    corr_df = num_df.corr().fillna(0.0) if len(num_cols) > 0 else pd.DataFrame()
     matrix = [[_safe_float(float(corr_df.iloc[i, j]), 3) for j in range(len(num_cols))] for i in range(len(num_cols))]
 
     top_target_corrs: list[CorrelationPair] = []
-    if "price" in num_cols:
+    if primary_num and primary_num in num_cols:
         for col in num_cols:
-            if col == "price":
+            if col == primary_num:
                 continue
             top_target_corrs.append(
                 CorrelationPair(
                     feature_a=col,
-                    feature_b="price",
-                    correlation=_safe_float(float(corr_df.at[col, "price"]), 3),
+                    feature_b=primary_num,
+                    correlation=_safe_float(float(corr_df.at[col, primary_num]), 3),
                 )
             )
         top_target_corrs.sort(key=lambda item: abs(item.correlation), reverse=True)
 
-    # Price by location
+    # Primary numeric metric by primary categorical column
     price_by_loc: list[LocationPriceStat] = []
-    if "location" in df.columns and "price" in df.columns:
-        valid_loc = df.dropna(subset=["location", "price"])
-        for loc_val, grp in valid_loc.groupby("location"):
-            prices = grp["price"].astype(float)
+    if primary_cat and primary_num:
+        valid_loc = df.dropna(subset=[primary_cat, primary_num])
+        for loc_val, grp in valid_loc.groupby(primary_cat):
+            vals = grp[primary_num].astype(float)
             price_by_loc.append(
                 LocationPriceStat(
                     location=str(loc_val),
-                    count=int(len(prices)),
-                    mean_price=_safe_float(float(prices.mean())),
-                    median_price=_safe_float(float(prices.median())),
-                    min_price=_safe_float(float(prices.min())),
-                    q25_price=_safe_float(float(prices.quantile(0.25))),
-                    q75_price=_safe_float(float(prices.quantile(0.75))),
-                    max_price=_safe_float(float(prices.max())),
+                    count=int(len(vals)),
+                    mean_price=_safe_float(float(vals.mean())),
+                    median_price=_safe_float(float(vals.median())),
+                    min_price=_safe_float(float(vals.min())),
+                    q25_price=_safe_float(float(vals.quantile(0.25))),
+                    q75_price=_safe_float(float(vals.quantile(0.75))),
+                    max_price=_safe_float(float(vals.max())),
                 )
             )
         price_by_loc.sort(key=lambda x: x.median_price, reverse=True)

@@ -1,4 +1,4 @@
-"""Experiment session lifecycle, dataset preview, profiling, and Phase 1 endpoints."""
+"""Experiment session lifecycle, CSV upload, dataset preview, profiling, and Phase 1 endpoints."""
 
 from typing import Literal
 from fastapi import APIRouter, Query
@@ -6,9 +6,11 @@ from fastapi import APIRouter, Query
 from app.schemas.common import PhaseId
 from app.schemas.profiling import DatasetPreviewResponse, DatasetProfileResponse
 from app.schemas.session import (
+    CreateCsvSessionRequest,
     CreateSessionRequest,
     ExperimentSessionResponse,
     RawDatasetPreviewResponse,
+    UpdateSessionConfigRequest,
 )
 from app.services.data_profiling import profile_dataset, query_dataset_preview
 from app.services.session_manager import session_manager
@@ -19,6 +21,22 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 @router.post("", response_model=ExperimentSessionResponse, status_code=201)
 def create_session(payload: CreateSessionRequest) -> ExperimentSessionResponse:
     session = session_manager.create_session(payload.experiment_id)
+    return session_manager.serialize_session(session)
+
+
+@router.post("/upload-csv", response_model=ExperimentSessionResponse, status_code=201)
+def create_csv_session(payload: CreateCsvSessionRequest) -> ExperimentSessionResponse:
+    session = session_manager.create_csv_session(payload)
+    return session_manager.serialize_session(session)
+
+
+@router.patch("/{session_id}/config", response_model=ExperimentSessionResponse)
+def update_session_config(
+    session_id: str,
+    payload: UpdateSessionConfigRequest,
+) -> ExperimentSessionResponse:
+    session = session_manager.get_session(session_id)
+    session_manager.update_session_config(session, payload)
     return session_manager.serialize_session(session)
 
 
@@ -80,6 +98,10 @@ def get_dataset_profile(session_id: str) -> DatasetProfileResponse:
         stage=stage,
         df=active_df,
         random_seed=session.experiment.dataset.random_seed,
+        target_column=session.target_column,
+        ignored_columns=session.ignored_columns,
+        is_synthetic=session.experiment.dataset.is_synthetic,
+        disclaimer=session.experiment.dataset.disclaimer,
     )
 
 
@@ -93,6 +115,6 @@ def complete_data_understanding(session_id: str) -> ExperimentSessionResponse:
         session,
         PhaseId.DATA_UNDERSTANDING,
         artifact={"inspected_rows": int(len(session.raw_df))},
-        reason="Completed Data Understanding and inspected synthetic dataset profile.",
+        reason="Completed Data Understanding and confirmed task configuration.",
     )
     return session_manager.serialize_session(session)

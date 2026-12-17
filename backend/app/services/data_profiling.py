@@ -191,6 +191,10 @@ def profile_dataset(
     stage: str,
     df: pd.DataFrame,
     random_seed: int,
+    target_column: str | None = TARGET_COLUMN,
+    ignored_columns: list[str] | None = None,
+    is_synthetic: bool = True,
+    disclaimer: str = SYNTHETIC_DISCLAIMER,
 ) -> DatasetProfileResponse:
     """Compute comprehensive backend-verified profiling statistics for the dataset."""
     total_rows = int(len(df))
@@ -270,10 +274,15 @@ def profile_dataset(
                     f"{categorical_summary.inconsistent_count} row(s) use {non_canon_variants} inconsistent casing/spacing variant(s)."
                 )
 
+        role = (
+            "target"
+            if target_column is not None and col_name == target_column
+            else ("ignored" if ignored_columns and col_name in ignored_columns else "feature")
+        )
         columns.append(
             ColumnProfile(
                 name=col_name,
-                role="target" if col_name == TARGET_COLUMN else "feature",
+                role=role,
                 dtype=str(series.dtype),
                 inferred_kind=inferred_kind,
                 description=COLUMN_DESCRIPTIONS.get(col_name, "Dataset column."),
@@ -291,8 +300,8 @@ def profile_dataset(
     return DatasetProfileResponse(
         session_id=session_id,
         dataset_stage=stage,
-        is_synthetic=True,
-        disclaimer=SYNTHETIC_DISCLAIMER,
+        is_synthetic=is_synthetic,
+        disclaimer=disclaimer,
         random_seed=random_seed,
         total_rows=total_rows,
         total_columns=total_columns,

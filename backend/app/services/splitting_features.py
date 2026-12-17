@@ -11,7 +11,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from app.core.exceptions import StudioError
 from app.schemas.splitting_features import (
@@ -154,6 +154,8 @@ def apply_derived_features_to_frame(
 def build_and_fit_preprocessor(
     X_train: pd.DataFrame,
     X_test: pd.DataFrame,
+    *,
+    apply_scaling: bool = False,
 ) -> dict[str, Any]:
     """Fit leakage-safe ColumnTransformer strictly on X_train, then transform both splits."""
     numeric_cols = [c for c in X_train.columns if pd.api.types.is_numeric_dtype(X_train[c])]
@@ -161,9 +163,10 @@ def build_and_fit_preprocessor(
 
     transformers: list[tuple[str, Any, list[str]]] = []
     if numeric_cols:
-        num_pipe = Pipeline(
-            steps=[("imputer", SimpleImputer(strategy="median"))]
-        )
+        num_steps: list[tuple[str, Any]] = [("imputer", SimpleImputer(strategy="median"))]
+        if apply_scaling:
+            num_steps.append(("scaler", StandardScaler()))
+        num_pipe = Pipeline(steps=num_steps)
         transformers.append(("num", num_pipe, numeric_cols))
 
     if categorical_cols:
@@ -198,7 +201,11 @@ def build_and_fit_preprocessor(
                     kind="numeric",
                     imputer_strategy="median (fitted on train only)",
                     learned_fill_value=_clean_json_val(stat),
-                    encoder="none (unscaled for DecisionTreeRegressor)",
+                    encoder=(
+                        "StandardScaler (fitted on train only)"
+                        if apply_scaling
+                        else "none (tree-based / unscaled; distance models auto-scale in Phase 6)"
+                    ),
                     output_columns=[col],
                 )
             )
@@ -260,72 +267,165 @@ def build_preview_rows(
 def execute_train_test_split_and_preprocess(
     df: pd.DataFrame,
     config: SplitConfigRequest,
+    *,
+    task_type: str = "regression",
+    target_column: str | None = TARGET_COLUMN,
+    ignored_columns: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Separate target, split into train/test, and fit training-only preprocessing."""
+    """Separate target (if supervised), split into train/test, and fit training-only preprocessing."""
     total_before = int(len(df))
-    usable = df.dropna(subset=[TARGET_COLUMN]).copy().reset_index(drop=True)
-    dropped_target = total_before - int(len(usable))
+    ignored = set(ignored_columns or [])
 
-    if len(usable) < 20:
-        raise StudioError(
-            "Dataset has fewer than 20 rows with non-null price targets and cannot be split.",
-            code="insufficient_rows",
-            status_code=422,
-        )
-
-    base_features = [c for c in FEATURE_COLUMNS if c in usable.columns]
-    X = usable[base_features].copy()
-    y = usable[TARGET_COLUMN].astype(float).copy()
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=config.test_pct / 100.0,
-        random_state=config.random_seed,
-        shuffle=config.shuffle,
-    )
-    X_train = X_train.reset_index(drop=True)
-    X_test = X_test.reset_index(drop=True)
-    y_train = y_train.reset_index(drop=True)
-    y_test = y_test.reset_index(drop=True)
-
-    fitted = build_and_fit_preprocessor(X_train, X_test)
-
-    # Target summary stats for Train vs Test
-    def _target_summary(s: pd.Series) -> SplitTargetSummary:
-        return SplitTargetSummary(
-            count=int(len(s)),
-            mean=_safe_float(float(s.mean())),
-            median=_safe_float(float(s.median())),
-            std=_safe_float(float(s.std(ddof=1)) if len(s) > 1 else 0.0),
-            min=_safe_float(float(s.min())),
-            max=_safe_float(float(s.max())),
-        )
-
-    # Aligned target histogram bins comparing Train vs Test
-    combined_y = pd.concat([y_train, y_test])
-    _, edges = np.histogram(combined_y.to_numpy(), bins=10)
-    train_counts, _ = np.histogram(y_train.to_numpy(), bins=edges)
-    test_counts, _ = np.histogram(y_test.to_numpy(), bins=edges)
-    target_dist = [
-        SplitHistogramComparisonBin(
-            bin_label=f"${edges[i] / 1000:.0f}k–${edges[i + 1] / 1000:.0f}k",
-            train_count=int(train_counts[i]),
-            test_count=int(test_counts[i]),
-        )
-        for i in range(len(train_counts))
-    ]
-
-    # Location distribution Train vs Test
-    loc_dist: list[SplitLocationDistribution] = []
-    if "location" in X_train.columns:
-        all_locs = sorted(
-            set(X_train["location"].dropna().astype(str)).union(
-                set(X_test["location"].dropna().astype(str))
+    if task_type == "clustering" or target_column is None:
+        usable = df.copy().reset_index(drop=True)
+        dropped_target = 0
+        base_features = [c for c in usable.columns if c not in ignored]
+        if len(usable) < 12:
+            raise StudioError(
+                "Dataset has fewer than 12 rows and cannot be split.",
+                code="insufficient_rows",
+                status_code=422,
             )
+        X = usable[base_features].copy()
+        X_train, X_test = train_test_split(
+            X,
+            test_size=config.test_pct / 100.0,
+            random_state=config.random_seed,
+            shuffle=config.shuffle,
         )
-        train_vc = X_train["location"].dropna().astype(str).value_counts()
-        test_vc = X_test["location"].dropna().astype(str).value_counts()
+        X_train = X_train.reset_index(drop=True)
+        X_test = X_test.reset_index(drop=True)
+        y_train = pd.Series(dtype=float)
+        y_test = pd.Series(dtype=float)
+        fitted = build_and_fit_preprocessor(X_train, X_test, apply_scaling=True)
+
+        train_summary = SplitTargetSummary(count=int(len(X_train)), mean=0.0, median=0.0, std=0.0, min=0.0, max=0.0)
+        test_summary = SplitTargetSummary(count=int(len(X_test)), mean=0.0, median=0.0, std=0.0, min=0.0, max=0.0)
+
+        target_dist: list[SplitHistogramComparisonBin] = []
+        num_feats = [c for c in base_features if pd.api.types.is_numeric_dtype(X_train[c])]
+        if num_feats:
+            f0 = num_feats[0]
+            comb = pd.concat([X_train[f0].dropna(), X_test[f0].dropna()]).astype(float)
+            if len(comb) >= 5:
+                _, edges = np.histogram(comb.to_numpy(), bins=8)
+                tr_c, _ = np.histogram(X_train[f0].dropna().astype(float).to_numpy(), bins=edges)
+                te_c, _ = np.histogram(X_test[f0].dropna().astype(float).to_numpy(), bins=edges)
+                target_dist = [
+                    SplitHistogramComparisonBin(
+                        bin_label=f"{edges[i]:.1f}–{edges[i + 1]:.1f}",
+                        train_count=int(tr_c[i]),
+                        test_count=int(te_c[i]),
+                    )
+                    for i in range(len(tr_c))
+                ]
+    else:
+        if target_column not in df.columns:
+            raise StudioError(
+                f"Target column '{target_column}' was not found in the dataset.",
+                code="target_not_found",
+                status_code=422,
+            )
+        usable = df.dropna(subset=[target_column]).copy().reset_index(drop=True)
+        if task_type == "regression":
+            usable[target_column] = pd.to_numeric(usable[target_column], errors="coerce")
+            usable = usable.dropna(subset=[target_column]).copy().reset_index(drop=True)
+        dropped_target = total_before - int(len(usable))
+
+        if len(usable) < 12:
+            raise StudioError(
+                f"Dataset has fewer than 12 rows with valid '{target_column}' target values.",
+                code="insufficient_rows",
+                status_code=422,
+            )
+
+        base_features = [c for c in usable.columns if c != target_column and c not in ignored]
+        if not base_features:
+            raise StudioError("At least one input feature column is required.", status_code=422)
+
+        X = usable[base_features].copy()
+        y = usable[target_column].astype(float).copy() if task_type == "regression" else usable[target_column].astype(str).copy()
+
+        stratify_arg = None
+        if task_type == "classification" and config.shuffle:
+            vc = y.value_counts()
+            if len(vc) >= 2 and int(vc.min()) >= 2:
+                stratify_arg = y
+
+        X_train, X_test, y_train, y_test = train_test_split(
+            X,
+            y,
+            test_size=config.test_pct / 100.0,
+            random_state=config.random_seed,
+            shuffle=config.shuffle,
+            stratify=stratify_arg,
+        )
+        X_train = X_train.reset_index(drop=True)
+        X_test = X_test.reset_index(drop=True)
+        y_train = y_train.reset_index(drop=True)
+        y_test = y_test.reset_index(drop=True)
+
+        fitted = build_and_fit_preprocessor(X_train, X_test, apply_scaling=False)
+
+        if task_type == "regression":
+            def _target_summary(s: pd.Series) -> SplitTargetSummary:
+                return SplitTargetSummary(
+                    count=int(len(s)),
+                    mean=_safe_float(float(s.mean())),
+                    median=_safe_float(float(s.median())),
+                    std=_safe_float(float(s.std(ddof=1)) if len(s) > 1 else 0.0),
+                    min=_safe_float(float(s.min())),
+                    max=_safe_float(float(s.max())),
+                )
+
+            train_summary = _target_summary(y_train)
+            test_summary = _target_summary(y_test)
+            combined_y = pd.concat([y_train, y_test])
+            _, edges = np.histogram(combined_y.to_numpy(), bins=10)
+            train_counts, _ = np.histogram(y_train.to_numpy(), bins=edges)
+            test_counts, _ = np.histogram(y_test.to_numpy(), bins=edges)
+            target_dist = [
+                SplitHistogramComparisonBin(
+                    bin_label=(
+                        f"${edges[i] / 1000:.0f}k–${edges[i + 1] / 1000:.0f}k"
+                        if target_column == "price"
+                        else f"{edges[i]:.1f}–{edges[i + 1]:.1f}"
+                    ),
+                    train_count=int(train_counts[i]),
+                    test_count=int(test_counts[i]),
+                )
+                for i in range(len(train_counts))
+            ]
+        else:
+            train_summary = SplitTargetSummary(count=int(len(y_train)), mean=0.0, median=0.0, std=0.0, min=0.0, max=float(y_train.nunique()))
+            test_summary = SplitTargetSummary(count=int(len(y_test)), mean=0.0, median=0.0, std=0.0, min=0.0, max=float(y_test.nunique()))
+            classes = sorted(set(y_train.unique()).union(set(y_test.unique())))
+            tr_vc = y_train.value_counts()
+            te_vc = y_test.value_counts()
+            target_dist = [
+                SplitHistogramComparisonBin(
+                    bin_label=str(cls),
+                    train_count=int(tr_vc.get(cls, 0)),
+                    test_count=int(te_vc.get(cls, 0)),
+                )
+                for cls in classes
+            ]
+
+    # Primary categorical feature distribution Train vs Test
+    loc_dist: list[SplitLocationDistribution] = []
+    cat_col = (
+        "location"
+        if "location" in X_train.columns
+        else next((c for c in X_train.columns if not pd.api.types.is_numeric_dtype(X_train[c])), None)
+    )
+    if cat_col is not None:
+        all_locs = sorted(
+            set(X_train[cat_col].dropna().astype(str)).union(
+                set(X_test[cat_col].dropna().astype(str))
+            )
+        )[:15]
+        train_vc = X_train[cat_col].dropna().astype(str).value_counts()
+        test_vc = X_test[cat_col].dropna().astype(str).value_counts()
         for loc in all_locs:
             loc_dist.append(
                 SplitLocationDistribution(
@@ -337,6 +437,8 @@ def execute_train_test_split_and_preprocess(
 
     return {
         "config": config,
+        "task_type": task_type,
+        "target_column": target_column,
         "total_rows_before_split": total_before,
         "dropped_missing_target_rows": dropped_target,
         "total_usable_rows": int(len(usable)),
@@ -345,8 +447,8 @@ def execute_train_test_split_and_preprocess(
         "X_test": X_test,
         "y_train": y_train,
         "y_test": y_test,
-        "train_target_summary": _target_summary(y_train),
-        "test_target_summary": _target_summary(y_test),
+        "train_target_summary": train_summary,
+        "test_target_summary": test_summary,
         "target_distribution": target_dist,
         "location_distribution": loc_dist,
         **fitted,
@@ -355,10 +457,14 @@ def execute_train_test_split_and_preprocess(
 
 def build_feature_catalog(
     active_features: list[DerivedFeatureName],
+    available_columns: list[str] | None = None,
 ) -> list[DerivedFeatureCatalogItem]:
     active_set = set(active_features)
+    avail_set = set(available_columns) if available_columns is not None else None
     items: list[DerivedFeatureCatalogItem] = []
     for name, spec in DERIVED_FEATURE_SPECS.items():
+        if avail_set is not None and not all(col in avail_set for col in spec["source_columns"]):
+            continue
         items.append(
             DerivedFeatureCatalogItem(
                 name=name,
