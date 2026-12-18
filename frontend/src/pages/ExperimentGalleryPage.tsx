@@ -17,6 +17,7 @@ import {
 } from "../components/home/HomeAnimations";
 import { DigitsNnSpotlight } from "../components/home/DigitsNnSpotlight";
 import { ErrorState, LoadingState } from "../components/ui/StateFeedback";
+import { KlarsynLogo } from "../components/ui/KlarsynLogo";
 import { ThemeToggleButton } from "../components/ui/ThemeToggleButton";
 import type { ExperimentMetadata } from "../types/experiment";
 import { useChartTheme } from "../utils/chartTheme";
@@ -629,13 +630,8 @@ export function ExperimentGalleryPage() {
       {/* Sticky Editorial Navigation */}
       <header className="sticky top-0 z-30 border-b-2 border-lab-borderStrong/25 bg-lab-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-          <a href="#top" className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-lab-borderStrong bg-lab-emerald/20 font-mono text-xs font-bold text-lab-emerald">
-              ML
-            </span>
-            <span className="text-sm font-semibold tracking-tight text-lab-text">
-              Klarsyn
-            </span>
+          <a href="#top" className="inline-flex items-center">
+            <KlarsynLogo size="md" />
           </a>
 
           <nav className="hidden items-center gap-6 text-xs font-medium text-lab-muted md:flex">
@@ -1112,9 +1108,9 @@ export function ExperimentGalleryPage() {
       {/* Clean Minimal Footer (no stack tags) */}
       <footer className="mt-10 border-t border-lab-border bg-lab-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-xs text-lab-muted">
-          <div>
-            <span className="font-semibold text-lab-text">Klarsyn</span>
-            <span className="mx-2 text-lab-borderStrong">·</span>
+          <div className="flex items-center gap-2.5">
+            <KlarsynLogo size="sm" />
+            <span className="text-lab-borderStrong">·</span>
             <span>A glass-box laboratory for observing and understanding machine learning.</span>
           </div>
           <a

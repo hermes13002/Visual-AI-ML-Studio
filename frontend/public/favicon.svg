@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Shaded 3D isometric glass facets -->
+  <polygon points="32,6 54,19 32,32 10,19" fill="#fdfcf8" />
+  <polygon points="10,19 32,32 32,58 10,45" fill="#e4edf5" />
+  <polygon points="54,19 54,45 32,58 32,32" fill="#e8f1ec" />
+
+  <!-- Receding interior back edges for hollow 3D depth -->
+  <path d="M32 6 L32 32 M32 32 L10 45 M32 32 L54 45" stroke="#1e1d1a" stroke-opacity="0.22" stroke-width="1.6" stroke-linecap="round" />
+
+  <!-- Left blueprint cobalt branching nodes -->
+  <path d="M32 32 C26 30 23 26 23 20" stroke="#1d4e89" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M32 32 C26 34 21 34 16.5 31.5" stroke="#1d4e89" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M32 32 C26 35 23 39 23 44.5" stroke="#1d4e89" stroke-width="2.6" stroke-linecap="round" />
+  <circle cx="23" cy="19.5" r="2.7" fill="#fdfcf8" stroke="#1d4e89" stroke-width="2.3" />
+  <circle cx="16.5" cy="31.5" r="2.7" fill="#fdfcf8" stroke="#1d4e89" stroke-width="2.3" />
+  <circle cx="23" cy="44.5" r="2.7" fill="#fdfcf8" stroke="#1d4e89" stroke-width="2.3" />
+
+  <!-- Right sage forest branching nodes -->
+  <path d="M32 32 C38 30 41 26 41 20" stroke="#21663a" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M32 32 C38 34 43 34 47.5 31.5" stroke="#21663a" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M32 32 C38 35 41 39 41 44.5" stroke="#21663a" stroke-width="2.6" stroke-linecap="round" />
+  <circle cx="41" cy="19.5" r="2.7" fill="#fdfcf8" stroke="#21663a" stroke-width="2.3" />
+  <circle cx="47.5" cy="31.5" r="2.7" fill="#fdfcf8" stroke="#21663a" stroke-width="2.3" />
+  <circle cx="41" cy="44.5" r="2.7" fill="#fdfcf8" stroke="#21663a" stroke-width="2.3" />
+
+  <!-- Bold 3D foreground cube edges -->
+  <polygon points="32,6 54,19 54,45 32,58 10,45 10,19" stroke="#1e1d1a" stroke-width="3.2" stroke-linejoin="round" />
+  <path d="M10 19 L32 32 L54 19 M32 32 L32 58" stroke="#1e1d1a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Central anchor node -->
+  <circle cx="32" cy="32" r="4.2" fill="#fdfcf8" stroke="#1e1d1a" stroke-width="2.8" />
+</svg>
+

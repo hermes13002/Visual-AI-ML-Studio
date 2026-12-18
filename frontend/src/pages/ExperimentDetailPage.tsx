@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { createExperimentSession, fetchExperimentCatalog } from "../api/experiments";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui/StateFeedback";
+import { KlarsynLogo } from "../components/ui/KlarsynLogo";
 import { ThemeToggleButton } from "../components/ui/ThemeToggleButton";
 import { useStudioStore } from "../store/useStudioStore";
 
@@ -148,9 +149,7 @@ export function ExperimentDetailPage() {
               Gallery
             </Link>
             <div className="h-4 w-px bg-lab-border" />
-            <span className="text-sm font-semibold tracking-tight text-lab-text">
-              Klarsyn
-            </span>
+            <KlarsynLogo size="sm" />
           </div>
           <ThemeToggleButton />
         </div>
