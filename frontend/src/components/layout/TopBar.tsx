@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, PanelRight, PanelTop, RotateCcw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useStudioStore } from "../../store/useStudioStore";
+import { ThemeToggleButton } from "../ui/ThemeToggleButton";
 import type { ExperimentSession, PhaseId } from "../../types/experiment";
 
 interface TopBarProps {
@@ -79,6 +80,8 @@ export function TopBar({ session, selectedPhase, onReset, isResetting }: TopBarP
               : model.primary_metric_value.toFixed(3)}
           </span>
         )}
+
+        <ThemeToggleButton />
 
         <button
           type="button"

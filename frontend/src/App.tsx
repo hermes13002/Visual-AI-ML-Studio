@@ -1,9 +1,11 @@
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ExperimentDetailPage } from "./pages/ExperimentDetailPage";
 import { ExperimentGalleryPage } from "./pages/ExperimentGalleryPage";
 import { ExperimentWorkspacePage } from "./pages/ExperimentWorkspacePage";
 import { LiveInferenceStudioPage } from "./pages/LiveInferenceStudioPage";
+import { useStudioStore } from "./store/useStudioStore";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -15,6 +17,12 @@ const queryClient = new QueryClient({
 });
 
 export function App() {
+  const theme = useStudioStore((s) => s.theme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
@@ -31,4 +39,3 @@ export function App() {
 }
 
 export default App;
-

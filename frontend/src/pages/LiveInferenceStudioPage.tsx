@@ -20,22 +20,15 @@ import {
 import { fetchExperimentSession } from "../api/experiments";
 import { DecisionTreeVisualizer } from "../components/phases/model-training/DecisionTreeVisualizer";
 import { ErrorState, LoadingState } from "../components/ui/StateFeedback";
+import { ThemeToggleButton } from "../components/ui/ThemeToggleButton";
 import type { LiveInferenceResponse } from "../types/evaluationInference";
 import type { TreeNodeData } from "../types/modelTraining";
-
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "8px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
+import { useChartTheme } from "../utils/chartTheme";
 
 export function LiveInferenceStudioPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const queryClient = useQueryClient();
+  const chartTheme = useChartTheme();
 
   const [inputs, setInputs] = useState<Record<string, string | number | null>>({});
   const [inputsReady, setInputsReady] = useState(false);
@@ -203,6 +196,7 @@ export function LiveInferenceStudioPage() {
               </span>
             </>
           )}
+          <ThemeToggleButton />
         </div>
       </header>
 
@@ -365,14 +359,14 @@ export function LiveInferenceStudioPage() {
                     layout="vertical"
                     margin={{ top: 8, right: 32, left: 24, bottom: 8 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: "#94a3b8", fontSize: 11 }} />
-                    <YAxis type="category" dataKey="feature" width={180} tick={{ fill: "#cbd5e1", fontSize: 11 }} />
-                    <ReferenceLine x={0} stroke="#475569" />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} horizontal={false} />
+                    <XAxis type="number" tick={{ fill: chartTheme.axisTick, fontSize: 11 }} />
+                    <YAxis type="category" dataKey="feature" width={180} tick={{ fill: chartTheme.axisLabel, fontSize: 11 }} />
+                    <ReferenceLine x={0} stroke={chartTheme.refLineStroke} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                     <Bar dataKey="contribution" radius={[5, 5, 5, 5]}>
                       {result.linear_contributions.slice(0, 14).map((item) => (
-                        <Cell key={item.feature} fill={item.contribution >= 0 ? "#22d3ee" : "#fb7185"} />
+                        <Cell key={item.feature} fill={item.contribution >= 0 ? chartTheme.primary : chartTheme.rose} />
                       ))}
                     </Bar>
                   </BarChart>

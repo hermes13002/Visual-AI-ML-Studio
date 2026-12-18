@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { createExperimentSession, fetchExperimentCatalog } from "../api/experiments";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui/StateFeedback";
+import { ThemeToggleButton } from "../components/ui/ThemeToggleButton";
 import { useStudioStore } from "../store/useStudioStore";
 
 const WORKFLOW_STAGES = [
@@ -44,7 +45,7 @@ const PRACTICAL_INTERACTIONS = [
 
 function IllustrativeTreePreview() {
   return (
-    <div className="flex h-full flex-col justify-between rounded-lg bg-[#070b13] p-4">
+    <div className="lab-graph-canvas flex h-full flex-col justify-between rounded-lg border border-lab-border p-4">
       <div className="flex items-center justify-between font-mono text-[10px] text-lab-dim">
         <span>Illustrative decision tree</span>
         <span className="text-lab-muted">Example visualisation</span>
@@ -135,7 +136,7 @@ export function ExperimentDetailPage() {
   const exp = experiments?.find((item) => item.id === experimentId);
 
   return (
-    <div className="min-h-screen bg-lab-bg text-lab-text">
+    <div className="lab-paper-dots min-h-screen text-lab-text">
       <header className="border-b border-lab-border bg-lab-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-3">
@@ -151,7 +152,7 @@ export function ExperimentDetailPage() {
               Visual AI &amp; ML Studio
             </span>
           </div>
-          <span className="font-mono text-[11px] text-lab-muted">PoC v0.2</span>
+          <ThemeToggleButton />
         </div>
       </header>
 
@@ -240,7 +241,7 @@ export function ExperimentDetailPage() {
                       type="button"
                       disabled={startMutation.isPending}
                       onClick={() => startMutation.mutate(exp.id)}
-                      className="inline-flex items-center gap-2 rounded-lg bg-lab-cyan px-5 py-2.5 text-sm font-semibold text-lab-bg transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="lab-brutal-btn inline-flex items-center gap-2 rounded-lg bg-lab-emerald/25 px-5 py-2.5 text-sm font-semibold text-lab-emerald disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {startMutation.isPending ? "Initializing session..." : "Start Experiment"}
                       <ArrowRight className="h-4 w-4" />

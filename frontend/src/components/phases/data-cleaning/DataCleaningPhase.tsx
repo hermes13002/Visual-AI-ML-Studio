@@ -506,7 +506,7 @@ export function DataCleaningPhase({ session, onNavigateToEda }: DataCleaningPhas
           </div>
 
           {/* Bottom of Left Rail: Cleaning Steps Stack (Data Wrangler style) */}
-          <div className="mt-auto border-t border-lab-border bg-[#0b101b]">
+          <div className="mt-auto border-t border-lab-border bg-lab-elevated">
             <div className="flex items-center justify-between border-b border-lab-border px-3 py-2 text-[11px] font-semibold text-lab-text">
               <span>Cleaning steps</span>
               <span className="font-mono text-[10px] text-lab-dim tabular-nums">
@@ -635,7 +635,7 @@ export function DataCleaningPhase({ session, onNavigateToEda }: DataCleaningPhas
                 ) : (
                   <div className="max-h-96 overflow-y-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="sticky top-0 border-b border-lab-border bg-[#0b101b] font-mono text-[10px] text-lab-muted">
+                      <thead className="sticky top-0 border-b border-lab-border bg-lab-elevated font-mono text-[10px] text-lab-muted">
                         <tr>
                           <th className="px-3 py-2">Row</th>
                           <th className="px-3 py-2">{outlierReport.column}</th>

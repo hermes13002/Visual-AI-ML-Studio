@@ -20,26 +20,18 @@ import type {
 } from "../../../types/cleaningEda";
 import { ErrorState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
+import { useChartTheme } from "../../../utils/chartTheme";
 
 interface AnalysisBuilderPanelProps {
   sessionId: string;
   availableColumns: string[];
 }
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "6px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
-
 export function AnalysisBuilderPanel({
   sessionId,
   availableColumns,
 }: AnalysisBuilderPanelProps) {
+  const chartTheme = useChartTheme();
   const [column, setColumn] = useState<string>(availableColumns[0] ?? "area_sqm");
   const [analysisType, setAnalysisType] = useState<AnalysisType>("correlation");
   const [secondColumn, setSecondColumn] = useState<string>("price");
@@ -258,7 +250,7 @@ export function AnalysisBuilderPanel({
             <div className="h-56 w-full rounded-md border border-lab-border bg-lab-bg/50 p-3">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={result.histogram} margin={{ top: 6, right: 12, left: -12, bottom: 26 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                   <XAxis
                     dataKey="bin_label"
                     angle={-25}
@@ -268,7 +260,7 @@ export function AnalysisBuilderPanel({
                     tick={{ fill: "#94a3b8", fontSize: 9, fontFamily: "JetBrains Mono" }}
                   />
                   <YAxis tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                  <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                   <Bar dataKey="count" fill="#22d3ee" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -279,13 +271,13 @@ export function AnalysisBuilderPanel({
             <div className="h-56 w-full rounded-md border border-lab-border bg-lab-bg/50 p-3">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={result.bar_data} margin={{ top: 6, right: 12, left: 0, bottom: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                   <XAxis
                     dataKey="label"
                     tick={{ fill: "#cbd5e1", fontSize: 10, fontFamily: "JetBrains Mono" }}
                   />
                   <YAxis tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                  <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                   <Bar dataKey="value" fill="#818cf8" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -296,7 +288,7 @@ export function AnalysisBuilderPanel({
             <div className="h-60 w-full rounded-md border border-lab-border bg-lab-bg/50 p-3">
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 8, right: 16, bottom: 16, left: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} />
                   <XAxis
                     type="number"
                     dataKey="x"
@@ -310,7 +302,7 @@ export function AnalysisBuilderPanel({
                     tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
                   />
                   <Tooltip
-                    contentStyle={TOOLTIP_STYLE}
+                    contentStyle={chartTheme.tooltipStyle}
                     cursor={{ strokeDasharray: "3 3", stroke: "#64748b" }}
                   />
                   <Scatter

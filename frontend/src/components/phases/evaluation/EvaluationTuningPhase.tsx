@@ -36,28 +36,19 @@ import {
 import type { ExperimentSession } from "../../../types/experiment";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
+import { useChartTheme } from "../../../utils/chartTheme";
 
 interface EvaluationTuningPhaseProps {
   session: ExperimentSession;
   onNavigateToInference: () => void;
 }
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "8px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
-const CLUSTER_COLORS = ["#22d3ee", "#818cf8", "#34d399", "#fbbf24", "#fb7185", "#a78bfa"];
-
 export function EvaluationTuningPhase({
   session,
   onNavigateToInference,
 }: EvaluationTuningPhaseProps) {
   const queryClient = useQueryClient();
+  const chartTheme = useChartTheme();
 
   const [compareAlgo, setCompareAlgo] = useState<string>("");
   const [label, setLabel] = useState("");
@@ -202,10 +193,10 @@ export function EvaluationTuningPhase({
             type="button"
             disabled={completeMutation.isPending}
             onClick={() => completeMutation.mutate()}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
+            className={`lab-brutal-btn inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-60 ${
               isCompleted
-                ? "border border-lab-emerald/40 bg-lab-emerald/10 text-lab-emerald hover:bg-lab-emerald/20"
-                : "bg-lab-cyan text-lab-bg hover:bg-cyan-300"
+                ? "bg-lab-emerald/20 text-lab-emerald"
+                : "bg-lab-emerald/25 text-lab-emerald"
             }`}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -313,10 +304,10 @@ export function EvaluationTuningPhase({
                 <div className="h-60 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data.roc_curve} margin={{ top: 8, right: 16, bottom: 12, left: 4 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} />
                       <XAxis dataKey="fpr" type="number" domain={[0, 1]} tick={{ fill: "#94a3b8", fontSize: 10 }} />
                       <YAxis dataKey="tpr" type="number" domain={[0, 1]} tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                      <Tooltip contentStyle={TOOLTIP_STYLE} />
+                      <Tooltip contentStyle={chartTheme.tooltipStyle} />
                       <Line type="monotone" dataKey="tpr" stroke="#22d3ee" strokeWidth={2.2} dot={false} />
                     </LineChart>
                   </ResponsiveContainer>
@@ -358,16 +349,16 @@ export function EvaluationTuningPhase({
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 8, right: 16, bottom: 12, left: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} />
                     <XAxis type="number" dataKey="x" name="PC1" tick={{ fill: "#94a3b8", fontSize: 10 }} />
                     <YAxis type="number" dataKey="y" name="PC2" tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} />
                     {uniqueClusterIds.map((cid, idx) => (
                       <Scatter
                         key={cid}
                         name={cid === -1 ? "Noise (-1)" : `Cluster ${cid}`}
                         data={data.pca_points.filter((p) => p.cluster === cid)}
-                        fill={cid === -1 ? "#64748b" : CLUSTER_COLORS[idx % CLUSTER_COLORS.length]}
+                        fill={cid === -1 ? "#64748b" : chartTheme.clusterColors[idx % chartTheme.clusterColors.length]}
                         fillOpacity={0.8}
                       />
                     ))}
@@ -418,10 +409,10 @@ export function EvaluationTuningPhase({
               <div className="h-60 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 8, right: 16, bottom: 12, left: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} />
                     <XAxis type="number" dataKey="actual" name="Actual" tick={{ fill: "#94a3b8", fontSize: 10 }} />
                     <YAxis type="number" dataKey="predicted" name="Predicted" tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} />
                     <Scatter data={data.actual_vs_predicted} fill="#22d3ee" fillOpacity={0.7} />
                   </ScatterChart>
                 </ResponsiveContainer>
@@ -436,10 +427,10 @@ export function EvaluationTuningPhase({
               <div className="h-60 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.residual_histogram} margin={{ top: 8, right: 8, left: -12, bottom: 26 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                     <XAxis dataKey="bin_label" angle={-26} textAnchor="end" height={48} interval={0} tick={{ fill: "#94a3b8", fontSize: 9 }} />
                     <YAxis tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                     <Bar dataKey="count" fill="#818cf8" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -453,11 +444,11 @@ export function EvaluationTuningPhase({
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 8, right: 14, bottom: 10, left: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} />
                     <XAxis type="number" dataKey="predicted" name="Predicted" tick={{ fill: "#94a3b8", fontSize: 10 }} />
                     <YAxis type="number" dataKey="residual" name="Residual" tick={{ fill: "#94a3b8", fontSize: 10 }} />
                     <ReferenceLine y={0} stroke="#34d399" strokeDasharray="4 4" />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} />
                     <Scatter data={data.actual_vs_predicted} fill="#fbbf24" fillOpacity={0.72} />
                   </ScatterChart>
                 </ResponsiveContainer>
@@ -478,10 +469,10 @@ export function EvaluationTuningPhase({
                     ]}
                     margin={{ top: 8, right: 8, left: 0, bottom: 8 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                     <XAxis dataKey="metric" tick={{ fill: "#cbd5e1", fontSize: 10 }} />
                     <YAxis tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
                     <Bar dataKey="Train" fill="#22d3ee" radius={[3, 3, 0, 0]} />
                     <Bar dataKey="Test" fill="#fb7185" radius={[3, 3, 0, 0]} />
@@ -498,10 +489,10 @@ export function EvaluationTuningPhase({
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={topImportances} layout="vertical" margin={{ top: 4, right: 12, left: 6, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} horizontal={false} />
                     <XAxis type="number" tickFormatter={(v: number) => `${(v * 100).toFixed(0)}%`} tick={{ fill: "#94a3b8", fontSize: 9 }} />
                     <YAxis type="category" dataKey="feature" width={118} tick={{ fill: "#cbd5e1", fontSize: 9 }} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                     <Bar dataKey="importance" fill="#818cf8" radius={[0, 3, 3, 0]} />
                   </BarChart>
                 </ResponsiveContainer>

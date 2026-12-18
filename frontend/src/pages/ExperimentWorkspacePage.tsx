@@ -147,7 +147,7 @@ export function ExperimentWorkspacePage() {
     latestEvent.invalidated_phases.some((p) => p !== "eda");
 
   return (
-    <div className="flex min-h-screen flex-col bg-lab-bg text-lab-text lg:h-screen lg:overflow-hidden">
+    <div className="lab-paper-dots flex min-h-screen flex-col text-lab-text lg:h-screen lg:overflow-hidden">
       <TopBar
         session={session}
         selectedPhase={selectedPhase}

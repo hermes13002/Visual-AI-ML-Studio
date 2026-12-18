@@ -17,6 +17,7 @@ import type { EdaOverviewResponse } from "../../../types/cleaningEda";
 import type { ExperimentSession } from "../../../types/experiment";
 import { ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
+import { useChartTheme } from "../../../utils/chartTheme";
 import { AnalysisBuilderPanel } from "./AnalysisBuilderPanel";
 
 interface EdaPhaseProps {
@@ -45,22 +46,12 @@ const PLOT_META: { id: PlotId; title: string; subtitle: string }[] = [
   { id: "boxplots", title: "Numerical box plots", subtitle: "Whiskers, IQR & median" },
 ];
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "10px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
-
 function corrCellColor(r: number): string {
   const abs = Math.min(1, Math.abs(r));
   if (r >= 0) {
-    return `rgba(34, 211, 238, ${(0.12 + abs * 0.58).toFixed(2)})`;
+    return `rgba(29, 78, 137, ${(0.12 + abs * 0.42).toFixed(2)})`;
   }
-  return `rgba(251, 113, 133, ${(0.12 + abs * 0.58).toFixed(2)})`;
+  return `rgba(168, 44, 58, ${(0.12 + abs * 0.42).toFixed(2)})`;
 }
 
 function EdaPlotRenderer({
@@ -74,6 +65,7 @@ function EdaPlotRenderer({
   expanded?: boolean;
   onFixColumn?: (colName: string) => void;
 }) {
+  const chartTheme = useChartTheme();
   const heightClass = expanded ? "h-[60vh] min-h-[380px]" : "h-52";
 
   if (plotId === "price_hist") {
@@ -81,7 +73,7 @@ function EdaPlotRenderer({
       <div className={`${heightClass} w-full`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={eda.price_histogram} margin={{ top: 8, right: 12, left: -10, bottom: 28 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1c263b" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
             <XAxis
               dataKey="bin_label"
               angle={-26}
@@ -91,7 +83,7 @@ function EdaPlotRenderer({
               tick={{ fill: "#a9b8ce", fontSize: expanded ? 11 : 9, fontFamily: "JetBrains Mono" }}
             />
             <YAxis tick={{ fill: "#a9b8ce", fontSize: expanded ? 11 : 10, fontFamily: "JetBrains Mono" }} />
-            <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+            <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
             <Bar dataKey="count" fill="#818cf8" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
@@ -104,7 +96,7 @@ function EdaPlotRenderer({
       <div className={`${heightClass} w-full`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={eda.area_histogram} margin={{ top: 8, right: 12, left: -10, bottom: 28 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1c263b" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
             <XAxis
               dataKey="bin_label"
               angle={-26}
@@ -114,7 +106,7 @@ function EdaPlotRenderer({
               tick={{ fill: "#a9b8ce", fontSize: expanded ? 11 : 9, fontFamily: "JetBrains Mono" }}
             />
             <YAxis tick={{ fill: "#a9b8ce", fontSize: expanded ? 11 : 10, fontFamily: "JetBrains Mono" }} />
-            <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+            <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
             <Bar dataKey="count" fill="#22d3ee" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
@@ -127,15 +119,15 @@ function EdaPlotRenderer({
       <div className={`${heightClass} w-full`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={eda.bedroom_frequency} margin={{ top: 8, right: 14, left: -10, bottom: 10 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1c263b" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
             <XAxis
               dataKey="bedrooms"
               tick={{ fill: "#cbd5e1", fontSize: expanded ? 12 : 10, fontFamily: "JetBrains Mono" }}
             />
             <YAxis tick={{ fill: "#a9b8ce", fontSize: expanded ? 11 : 10, fontFamily: "JetBrains Mono" }} />
             <Tooltip
-              contentStyle={TOOLTIP_STYLE}
-              cursor={BAR_CURSOR}
+              contentStyle={chartTheme.tooltipStyle}
+              cursor={chartTheme.barCursor}
               formatter={(
                 value: number,
                 _name: string,
@@ -157,7 +149,7 @@ function EdaPlotRenderer({
       <div className={`${heightClass} w-full`}>
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 10, right: 18, bottom: 12, left: 10 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1c263b" />
+            <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} />
             <XAxis
               type="number"
               dataKey="x"
@@ -172,7 +164,7 @@ function EdaPlotRenderer({
               tick={{ fill: "#a9b8ce", fontSize: expanded ? 11 : 10, fontFamily: "JetBrains Mono" }}
             />
             <Tooltip
-              contentStyle={TOOLTIP_STYLE}
+              contentStyle={chartTheme.tooltipStyle}
               cursor={{ strokeDasharray: "3 3", stroke: "#475569" }}
               formatter={(value: number, name: string) =>
                 name === "Price ($)"
@@ -232,7 +224,7 @@ function EdaPlotRenderer({
       <div className={`${expanded ? "h-[60vh] min-h-[380px]" : "h-56"} w-full`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={eda.price_by_location} margin={{ top: 8, right: 14, left: 6, bottom: 20 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1c263b" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
             <XAxis
               dataKey="location"
               angle={-16}
@@ -246,8 +238,8 @@ function EdaPlotRenderer({
               tick={{ fill: "#a9b8ce", fontSize: expanded ? 11 : 10, fontFamily: "JetBrains Mono" }}
             />
             <Tooltip
-              contentStyle={TOOLTIP_STYLE}
-              cursor={BAR_CURSOR}
+              contentStyle={chartTheme.tooltipStyle}
+              cursor={chartTheme.barCursor}
               formatter={(value: number, name: string) => [`$${value.toLocaleString()}`, name]}
             />
             <Bar dataKey="median_price" name="Median price" fill="#22d3ee" radius={[6, 6, 0, 0]} />
@@ -288,7 +280,7 @@ function EdaPlotRenderer({
             </div>
 
             <svg viewBox="0 0 100 22" className="mt-2.5 h-8 w-full overflow-visible">
-              <line x1={0} y1={11} x2={100} y2={11} stroke="#1c263b" strokeWidth={1} />
+              <line x1={0} y1={11} x2={100} y2={11} stroke={chartTheme.gridStroke} strokeWidth={1} />
               <line
                 x1={pos(bp.whisker_low)}
                 y1={11}

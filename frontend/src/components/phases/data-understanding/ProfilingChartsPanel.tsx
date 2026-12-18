@@ -11,23 +11,15 @@ import {
 } from "recharts";
 import { AlertCircle, BarChart3, PieChart } from "lucide-react";
 import type { DatasetProfile } from "../../../types/profiling";
+import { useChartTheme } from "../../../utils/chartTheme";
 
 interface ProfilingChartsPanelProps {
   profile: DatasetProfile;
   onSelectColumn: (colName: string) => void;
 }
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "6px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
-
 export function ProfilingChartsPanel({ profile, onSelectColumn }: ProfilingChartsPanelProps) {
+  const chartTheme = useChartTheme();
   const numericColumns = profile.columns.filter((c) => c.inferred_kind === "numeric");
   const categoricalColumn = profile.columns.find((c) => c.inferred_kind === "categorical");
 
@@ -70,7 +62,7 @@ export function ProfilingChartsPanel({ profile, onSelectColumn }: ProfilingChart
               layout="vertical"
               margin={{ top: 4, right: 18, left: 10, bottom: 4 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} horizontal={false} />
               <XAxis
                 type="number"
                 stroke="#64748b"
@@ -84,8 +76,8 @@ export function ProfilingChartsPanel({ profile, onSelectColumn }: ProfilingChart
                 tick={{ fill: "#cbd5e1", fontSize: 10, fontFamily: "JetBrains Mono" }}
               />
               <Tooltip
-                contentStyle={TOOLTIP_STYLE}
-                cursor={BAR_CURSOR}
+                contentStyle={chartTheme.tooltipStyle}
+                cursor={chartTheme.barCursor}
                 formatter={(value: number, _name: string, props: { payload?: { missing_pct: number } }) => [
                   `${value} rows (${props.payload?.missing_pct ?? 0}%)`,
                   "Missing",
@@ -183,7 +175,7 @@ export function ProfilingChartsPanel({ profile, onSelectColumn }: ProfilingChart
                   data={selectedNumeric.numerical_summary.histogram}
                   margin={{ top: 6, right: 8, left: -12, bottom: 24 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                   <XAxis
                     dataKey="bin_label"
                     stroke="#64748b"
@@ -198,8 +190,8 @@ export function ProfilingChartsPanel({ profile, onSelectColumn }: ProfilingChart
                     tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
                   />
                   <Tooltip
-                    contentStyle={TOOLTIP_STYLE}
-                    cursor={BAR_CURSOR}
+                    contentStyle={chartTheme.tooltipStyle}
+                    cursor={chartTheme.barCursor}
                     formatter={(value: number) => [`${value} records`, "Count"]}
                   />
                   <Bar
@@ -242,7 +234,7 @@ export function ProfilingChartsPanel({ profile, onSelectColumn }: ProfilingChart
                 data={categoricalData}
                 margin={{ top: 6, right: 12, left: -12, bottom: 20 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                 <XAxis
                   dataKey="value"
                   stroke="#64748b"
@@ -257,8 +249,8 @@ export function ProfilingChartsPanel({ profile, onSelectColumn }: ProfilingChart
                   tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
                 />
                 <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  cursor={BAR_CURSOR}
+                  contentStyle={chartTheme.tooltipStyle}
+                  cursor={chartTheme.barCursor}
                   formatter={(
                     value: number,
                     _name: string,

@@ -386,7 +386,7 @@ export function InteractiveDataTable({
         <>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="border-b border-lab-border bg-[#0b101b]">
+              <thead className="border-b border-lab-border bg-lab-elevated">
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     <th className="w-12 border-r border-lab-border/70 px-2.5 py-2 align-top font-mono text-[10px] font-medium text-lab-dim">

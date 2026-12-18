@@ -31,24 +31,16 @@ import type { ExperimentSession } from "../../../types/experiment";
 import type { TreeNodeData } from "../../../types/modelTraining";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
+import { useChartTheme } from "../../../utils/chartTheme";
 import { DecisionTreeVisualizer } from "../model-training/DecisionTreeVisualizer";
 
 interface LiveInferencePhaseProps {
   session: ExperimentSession;
 }
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "8px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
-
 export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
   const queryClient = useQueryClient();
+  const chartTheme = useChartTheme();
 
   const [featureValues, setFeatureValues] = useState<Record<string, string | number | null>>({});
   const [result, setResult] = useState<LiveInferenceResponse | null>(null);
@@ -206,7 +198,7 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
           <button
             type="submit"
             disabled={predictMutation.isPending}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-lab-cyan px-4 py-2.5 text-xs font-semibold text-lab-bg transition-colors hover:bg-cyan-300 disabled:opacity-60"
+            className="lab-brutal-btn mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-lab-emerald/25 px-4 py-2.5 text-xs font-semibold text-lab-emerald disabled:opacity-60"
           >
             <Play className="h-3.5 w-3.5" />
             {predictMutation.isPending
@@ -378,14 +370,14 @@ export function LiveInferencePhase({ session }: LiveInferencePhaseProps) {
                         layout="vertical"
                         margin={{ top: 4, right: 20, left: 12, bottom: 4 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
-                        <XAxis type="number" tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                        <YAxis type="category" dataKey="feature" width={145} tick={{ fill: "#cbd5e1", fontSize: 10 }} />
-                        <ReferenceLine x={0} stroke="#475569" />
-                        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} horizontal={false} />
+                        <XAxis type="number" tick={{ fill: chartTheme.axisTick, fontSize: 10 }} />
+                        <YAxis type="category" dataKey="feature" width={145} tick={{ fill: chartTheme.axisLabel, fontSize: 10 }} />
+                        <ReferenceLine x={0} stroke={chartTheme.refLineStroke} />
+                        <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                         <Bar dataKey="contribution" radius={[4, 4, 4, 4]}>
                           {result.linear_contributions.slice(0, 10).map((item) => (
-                            <Cell key={item.feature} fill={item.contribution >= 0 ? "#22d3ee" : "#fb7185"} />
+                            <Cell key={item.feature} fill={item.contribution >= 0 ? chartTheme.primary : chartTheme.rose} />
                           ))}
                         </Bar>
                       </BarChart>

@@ -2,21 +2,177 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-theme="paper"] {
+  /* Warm Paper / Technical Editorial + Soft Neobrutalism */
+  --lab-bg: 245 242 234;          /* #f5f2ea warm parchment */
+  --lab-surface: 253 252 248;     /* #fdfcf8 crisp cream sheet */
+  --lab-elevated: 238 233 221;    /* #eee9dd warm stone */
+  --lab-canvas: 236 243 247;      /* #ecf3f7 soft blueprint paper for D3/visual canvases */
+  --lab-border: 212 205 190;      /* #d4cdbe warm hairline */
+  --lab-border-strong: 44 42 38;  /* #2c2a26 crisp ink frame */
+  --lab-ink: 30 29 26;            /* #1e1d1a deep charcoal ink */
+  --lab-text: 28 27 24;           /* #1c1b18 primary ink */
+  --lab-muted: 84 80 71;          /* #545047 warm slate secondary */
+  --lab-dim: 122 116 105;         /* #7a7469 high-contrast warm taupe */
+
+  /* Muted Editorial Accents (readable ink + soft pastel at /15–/25) */
+  --lab-cyan: 29 78 137;          /* #1d4e89 blueprint cobalt */
+  --lab-violet: 91 71 163;        /* #5b47a3 muted plum */
+  --lab-emerald: 33 102 58;       /* #21663a sage forest */
+  --lab-amber: 154 90 12;         /* #9a5a0c warm ochre */
+  --lab-rose: 168 44 58;          /* #a82c3a editorial crimson */
+
+  --lab-dot-color: rgba(30, 29, 26, 0.11);
+  --lab-grid-color: rgba(29, 78, 137, 0.08);
+  --lab-scroll-thumb: #c4bba8;
+  --lab-scroll-track: #f5f2ea;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* Dark Engineering Laboratory */
+  --lab-bg: 9 13 22;              /* #090d16 */
+  --lab-surface: 15 21 34;        /* #0f1522 */
+  --lab-elevated: 22 31 49;       /* #161f31 */
+  --lab-canvas: 7 11 19;          /* #070b13 */
+  --lab-border: 28 38 59;         /* #1c263b */
+  --lab-border-strong: 56 72 104; /* #384868 */
+  --lab-ink: 0 0 0;               /* #000000 */
+  --lab-text: 237 242 247;        /* #edf2f7 */
+  --lab-muted: 169 184 206;       /* #a9b8ce */
+  --lab-dim: 132 148 173;         /* #8494ad */
+
+  --lab-cyan: 34 211 238;         /* #22d3ee */
+  --lab-violet: 129 140 248;      /* #818cf8 */
+  --lab-emerald: 52 211 153;      /* #34d399 */
+  --lab-amber: 251 191 36;        /* #fbbf24 */
+  --lab-rose: 251 113 133;        /* #fb7185 */
+
+  --lab-dot-color: rgba(148, 163, 184, 0.14);
+  --lab-grid-color: rgba(148, 163, 184, 0.06);
+  --lab-scroll-thumb: #26344f;
+  --lab-scroll-track: #0b101b;
+  color-scheme: dark;
+}
+
 @layer base {
   html,
   body,
   #root {
     height: 100%;
+    background-color: rgb(var(--lab-bg));
+    color: rgb(var(--lab-text));
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #26344f #0b101b;
+    scrollbar-color: var(--lab-scroll-thumb) var(--lab-scroll-track);
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Subtle engineering dot-grid background for Warm Paper surfaces */
+.lab-paper-dots {
+  background-color: rgb(var(--lab-bg));
+  background-image: radial-gradient(var(--lab-dot-color) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Fine engineering graph-paper canvas for D3 trees, schematics & interactive diagrams */
+.lab-graph-canvas {
+  background-color: rgb(var(--lab-canvas));
+  background-image:
+    linear-gradient(var(--lab-grid-color) 1px, transparent 1px),
+    linear-gradient(90deg, var(--lab-grid-color) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Bolder Neobrutalist tactile button */
+.lab-brutal-btn {
+  border: 2px solid rgb(var(--lab-border-strong));
+  box-shadow: 2.5px 2.5px 0px rgb(var(--lab-ink));
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 150ms ease;
+}
+
+.lab-brutal-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0px rgb(var(--lab-ink));
+}
+
+.lab-brutal-btn:active:not(:disabled) {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 0.5px 0.5px 0px rgb(var(--lab-ink));
+}
+
+/* Global Bolder Neobrutalist framing in Warm Paper mode */
+[data-theme="paper"] section.bg-lab-surface.border,
+[data-theme="paper"] article.bg-lab-surface.border,
+[data-theme="paper"] form.bg-lab-surface.border,
+[data-theme="paper"] aside.bg-lab-surface.rounded-xl.border,
+[data-theme="paper"] div.bg-lab-surface.rounded-xl.border,
+[data-theme="paper"] div.bg-lab-surface.rounded-lg.border {
+  border-width: 1.75px;
+  border-color: rgb(var(--lab-border-strong));
+  box-shadow: 3px 3px 0px rgb(var(--lab-ink));
+}
+
+[data-theme="paper"] button.bg-lab-cyan,
+[data-theme="paper"] button.bg-lab-violet,
+[data-theme="paper"] a.bg-lab-cyan {
+  border: 2px solid rgb(var(--lab-ink));
+  box-shadow: 2.5px 2.5px 0px rgb(var(--lab-ink));
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 150ms ease;
+}
+
+[data-theme="paper"] button.bg-lab-cyan:hover:not(:disabled),
+[data-theme="paper"] button.bg-lab-violet:hover:not(:disabled),
+[data-theme="paper"] a.bg-lab-cyan:hover {
+  transform: translate(-0.5px, -0.5px);
+  box-shadow: 3px 3px 0px rgb(var(--lab-ink));
+}
+
+[data-theme="paper"] button.bg-lab-cyan:active:not(:disabled),
+[data-theme="paper"] button.bg-lab-violet:active:not(:disabled),
+[data-theme="paper"] a.bg-lab-cyan:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 0.5px 0.5px 0px rgb(var(--lab-ink));
+}
+
+[data-theme="paper"] button.border:not(:disabled),
+[data-theme="paper"] a.border {
+  border-width: 1.5px;
+  border-color: rgb(var(--lab-border-strong));
+  box-shadow: 2px 2px 0px rgb(var(--lab-ink));
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 150ms ease;
+}
+
+[data-theme="paper"] button.border:hover:not(:disabled),
+[data-theme="paper"] a.border:hover {
+  transform: translate(-0.5px, -0.5px);
+  box-shadow: 2.5px 2.5px 0px rgb(var(--lab-ink));
+}
+
+[data-theme="paper"] button.border:active:not(:disabled),
+[data-theme="paper"] a.border:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 0.5px 0.5px 0px rgb(var(--lab-ink));
+}
+
+[data-theme="paper"] button.border:disabled {
+  border-width: 1.5px;
+  border-color: rgb(var(--lab-border));
+  box-shadow: none;
+}
+
+[data-theme="paper"] select,
+[data-theme="paper"] input[type="text"],
+[data-theme="paper"] input[type="number"] {
+  border-width: 1.5px;
+  border-color: rgb(var(--lab-border-strong));
 }
 
 @keyframes phaseFadeIn {
@@ -64,13 +220,3 @@
   transform-origin: center;
   animation: nodePulseRing 1.6s ease-out infinite;
 }
-
-.lab-grid-bg {
-  background-image:
-    radial-gradient(circle at 15% 15%, rgba(34, 211, 238, 0.06), transparent 42%),
-    radial-gradient(circle at 85% 20%, rgba(129, 140, 248, 0.06), transparent 45%),
-    linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
-}
-

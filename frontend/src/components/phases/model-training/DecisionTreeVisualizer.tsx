@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
 import { Maximize2, Play, ZoomIn, ZoomOut } from "lucide-react";
 import type { TreeNodeData } from "../../../types/modelTraining";
+import { useChartTheme } from "../../../utils/chartTheme";
 
 interface DecisionTreeVisualizerProps {
   nodes: TreeNodeData[];
@@ -64,6 +65,8 @@ export function DecisionTreeVisualizer({
   animationKey = 0,
   fullHeight = false,
 }: DecisionTreeVisualizerProps) {
+  const chartTheme = useChartTheme();
+  const tc = chartTheme.tree;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const gRef = useRef<SVGGElement | null>(null);
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
@@ -200,7 +203,7 @@ export function DecisionTreeVisualizer({
 
   return (
     <div
-      className={`relative flex flex-col overflow-hidden rounded-lg border border-lab-border bg-[#070b13] ${
+      className={`lab-graph-canvas relative flex flex-col overflow-hidden rounded-xl border border-lab-borderStrong ${
         fullHeight ? "h-full min-h-[560px]" : ""
       }`}
     >
@@ -299,9 +302,9 @@ export function DecisionTreeVisualizer({
                 <path
                   d={pathD}
                   fill="none"
-                  stroke={onPath ? "#f59e0b" : "#26344f"}
-                  strokeWidth={onPath ? 3.2 : 1.4}
-                  strokeOpacity={hasHighlight && !onPath ? 0.28 : 0.95}
+                  stroke={onPath ? tc.edgeActive : tc.edgeDefault}
+                  strokeWidth={onPath ? 3.2 : 1.5}
+                  strokeOpacity={hasHighlight && !onPath ? 0.3 : 0.95}
                   style={{ transition: "stroke 220ms ease, stroke-opacity 220ms ease" }}
                 />
 
@@ -311,12 +314,11 @@ export function DecisionTreeVisualizer({
                     <path
                       d={pathD}
                       fill="none"
-                      stroke="#fef08a"
+                      stroke={chartTheme.isPaper ? "#f59e0b" : "#fef08a"}
                       strokeWidth={2}
                       className="tree-edge-stream"
-                      filter="url(#path-glow)"
                     />
-                    <circle r={4} fill="#22d3ee" filter="url(#path-glow)">
+                    <circle r={4} fill={chartTheme.primary}>
                       <animateMotion dur="0.9s" repeatCount="indefinite" path={pathD} />
                     </circle>
                   </>
@@ -326,9 +328,9 @@ export function DecisionTreeVisualizer({
                   x={midX + (isLeft ? -11 : 11)}
                   y={midY}
                   textAnchor="middle"
-                  fill={onPath ? "#fbbf24" : "#64748b"}
+                  fill={onPath ? tc.activeStroke : tc.textEdgeLabel}
                   fontSize={10}
-                  fontWeight={onPath ? 700 : 400}
+                  fontWeight={onPath ? 700 : 500}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   {isLeft ? "≤" : ">"}
@@ -349,22 +351,22 @@ export function DecisionTreeVisualizer({
             const boxH = 70;
 
             const strokeColor = isFinalLeaf
-              ? "#34d399"
+              ? tc.leafStroke
               : isOnPath
-                ? "#fbbf24"
+                ? tc.activeStroke
                 : isSelected
-                  ? "#22d3ee"
+                  ? tc.selectedStroke
                   : node.is_leaf
-                    ? "#34d399"
-                    : "#2d3d5c";
+                    ? tc.leafStroke
+                    : tc.splitStroke;
 
             const fillColor = isFinalLeaf
-              ? "#0f2e28"
+              ? tc.activeLeafFill
               : node.is_leaf
-                ? "#0c1f1c"
+                ? tc.leafFill
                 : isOnPath
-                  ? "#1a2238"
-                  : "#101829";
+                  ? tc.activeSplitFill
+                  : tc.splitFill;
 
             return (
               <g
@@ -373,10 +375,23 @@ export function DecisionTreeVisualizer({
                 onClick={() => onSelectNode(node)}
                 className="cursor-pointer"
                 style={{
-                  opacity: dimmed ? 0.3 : 1,
+                  opacity: dimmed ? 0.34 : 1,
                   transition: "opacity 220ms ease",
                 }}
               >
+                {/* Refined neobrutalist hard shadow offset on Warm Paper */}
+                {chartTheme.isPaper && (
+                  <rect
+                    x={-boxW / 2 + 2.5}
+                    y={-boxH / 2 + 2.5}
+                    width={boxW}
+                    height={boxH}
+                    rx={7}
+                    fill="#1e1d1a"
+                    fillOpacity={isFinalLeaf || isOnPath || isSelected ? 0.85 : 0.22}
+                  />
+                )}
+
                 {/* Animated pulse ring on reached final leaf */}
                 {isFinalLeaf && animatePath && (
                   <rect
@@ -386,7 +401,7 @@ export function DecisionTreeVisualizer({
                     height={boxH + 8}
                     rx={10}
                     fill="none"
-                    stroke="#34d399"
+                    stroke={tc.leafStroke}
                     strokeWidth={2}
                     className="tree-leaf-pulse"
                   />
@@ -400,17 +415,16 @@ export function DecisionTreeVisualizer({
                   rx={7}
                   fill={fillColor}
                   stroke={strokeColor}
-                  strokeWidth={isFinalLeaf || isOnPath || isSelected ? 2.4 : 1.2}
-                  filter={isFinalLeaf || (isOnPath && animatePath) ? "url(#path-glow)" : undefined}
+                  strokeWidth={isFinalLeaf || isOnPath || isSelected ? 2.2 : 1.4}
                 />
 
                 {/* Top header: Node ID & Samples */}
                 <text
                   x={-boxW / 2 + 8}
                   y={-boxH / 2 + 14}
-                  fill={isOnPath ? "#fbbf24" : "#64748b"}
+                  fill={isOnPath ? tc.activeStroke : tc.textMuted}
                   fontSize={9}
-                  fontWeight={isOnPath ? 600 : 400}
+                  fontWeight={isOnPath ? 700 : 500}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   #{node.node_id} {node.is_leaf ? "LEAF" : "SPLIT"}
@@ -419,7 +433,7 @@ export function DecisionTreeVisualizer({
                   x={boxW / 2 - 8}
                   y={-boxH / 2 + 14}
                   textAnchor="end"
-                  fill="#94a3b8"
+                  fill={tc.textMuted}
                   fontSize={9}
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -432,12 +446,14 @@ export function DecisionTreeVisualizer({
                     x={0}
                     y={5}
                     textAnchor="middle"
-                    fill="#34d399"
-                    fontSize={13}
+                    fill={tc.textLeaf}
+                    fontSize={12.5}
                     fontWeight={700}
                     fontFamily="JetBrains Mono, monospace"
                   >
-                    ${Math.round(node.predicted_value).toLocaleString()}
+                    {node.predicted_label
+                      ? `${node.predicted_label} (${node.predicted_value}%)`
+                      : Math.round(node.predicted_value).toLocaleString()}
                   </text>
                 ) : (
                   <>
@@ -445,7 +461,7 @@ export function DecisionTreeVisualizer({
                       x={0}
                       y={-1}
                       textAnchor="middle"
-                      fill="#e2e8f0"
+                      fill={tc.textPrimary}
                       fontSize={10}
                       fontWeight={600}
                       fontFamily="JetBrains Mono, monospace"
@@ -456,8 +472,9 @@ export function DecisionTreeVisualizer({
                       x={0}
                       y={12}
                       textAnchor="middle"
-                      fill="#22d3ee"
+                      fill={chartTheme.primary}
                       fontSize={10}
+                      fontWeight={600}
                       fontFamily="JetBrains Mono, monospace"
                     >
                       ≤ {node.threshold?.toFixed(2)}
@@ -470,13 +487,15 @@ export function DecisionTreeVisualizer({
                   x={0}
                   y={boxH / 2 - 8}
                   textAnchor="middle"
-                  fill="#64748b"
+                  fill={tc.textMuted}
                   fontSize={9}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   {node.is_leaf
-                    ? `imp: ${node.impurity.toLocaleString()}`
-                    : `val: $${Math.round(node.predicted_value).toLocaleString()}`}
+                    ? `loss: ${node.impurity.toLocaleString()}`
+                    : node.predicted_label
+                      ? `top: ${node.predicted_label}`
+                      : `val: ${Math.round(node.predicted_value).toLocaleString()}`}
                 </text>
               </g>
             );

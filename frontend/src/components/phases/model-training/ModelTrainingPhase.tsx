@@ -34,6 +34,7 @@ import type { ExperimentSession } from "../../../types/experiment";
 import type { AlgorithmSpec, TreeNodeData } from "../../../types/modelTraining";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
+import { useChartTheme } from "../../../utils/chartTheme";
 import { DecisionTreeVisualizer } from "./DecisionTreeVisualizer";
 
 interface ModelTrainingPhaseProps {
@@ -41,16 +42,7 @@ interface ModelTrainingPhaseProps {
   onNavigateNext?: () => void;
 }
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "8px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
-const CLUSTER_COLORS = ["#22d3ee", "#818cf8", "#34d399", "#fbbf24", "#fb7185", "#a78bfa", "#38bdf8", "#f472b6"];
+const CLUSTER_COLORS = ["#2b6cb0", "#6b5ca5", "#2d7a4a", "#c97a16", "#c44554", "#3b82a6"];
 
 function buildDefaults(spec: AlgorithmSpec): Record<string, string | number | boolean | null> {
   const out: Record<string, string | number | boolean | null> = {};
@@ -62,6 +54,7 @@ function buildDefaults(spec: AlgorithmSpec): Record<string, string | number | bo
 
 export function ModelTrainingPhase({ session, onNavigateNext }: ModelTrainingPhaseProps) {
   const queryClient = useQueryClient();
+  const chartTheme = useChartTheme();
 
   const [selectedAlgoId, setSelectedAlgoId] = useState<string>("");
   const [paramValues, setParamValues] = useState<Record<string, string | number | boolean | null>>({});
@@ -410,7 +403,7 @@ export function ModelTrainingPhase({ session, onNavigateNext }: ModelTrainingPha
             type="button"
             disabled={trainMutation.isPending}
             onClick={() => trainMutation.mutate()}
-            className="inline-flex items-center gap-2 rounded-xl bg-lab-cyan px-4 py-2 text-xs font-semibold text-lab-bg transition-colors hover:bg-cyan-300 disabled:opacity-60"
+            className="lab-brutal-btn inline-flex items-center gap-2 rounded-lg bg-lab-emerald/25 px-4 py-2 text-xs font-semibold text-lab-emerald disabled:opacity-60"
           >
             <Play className="h-3.5 w-3.5" />
             {trainMutation.isPending ? "Fitting Model..." : `Fit ${activeSpec.name}`}
@@ -500,17 +493,17 @@ export function ModelTrainingPhase({ session, onNavigateNext }: ModelTrainingPha
                 <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <ScatterChart margin={{ top: 8, right: 16, bottom: 12, left: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" />
+                      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} />
                       <XAxis type="number" dataKey="x" name="PC1" tick={{ fill: "#94a3b8", fontSize: 10 }} />
                       <YAxis type="number" dataKey="y" name="PC2" tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                      <Tooltip contentStyle={TOOLTIP_STYLE} />
+                      <Tooltip contentStyle={chartTheme.tooltipStyle} />
                       {uniqueClusterIds.map((cid, idx) => (
                         <Scatter
                           key={cid}
                           name={cid === -1 ? "Noise (-1)" : `Cluster ${cid}`}
                           data={data.pca_points.filter((p) => p.cluster === cid)}
-                          fill={cid === -1 ? "#64748b" : CLUSTER_COLORS[idx % CLUSTER_COLORS.length]}
-                          fillOpacity={0.8}
+                          fill={cid === -1 ? "#64748b" : chartTheme.clusterColors[idx % chartTheme.clusterColors.length]}
+                          fillOpacity={0.85}
                         />
                       ))}
                     </ScatterChart>
@@ -581,21 +574,21 @@ export function ModelTrainingPhase({ session, onNavigateNext }: ModelTrainingPha
                     layout="vertical"
                     margin={{ top: 4, right: 24, left: 16, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} horizontal={false} />
+                    <XAxis type="number" tick={{ fill: chartTheme.axisTick, fontSize: 10, fontFamily: "JetBrains Mono" }} />
                     <YAxis
                       type="category"
                       dataKey="feature"
                       width={165}
-                      tick={{ fill: "#cbd5e1", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                      tick={{ fill: chartTheme.axisLabel, fontSize: 10, fontFamily: "JetBrains Mono" }}
                     />
-                    <ReferenceLine x={0} stroke="#475569" />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                    <ReferenceLine x={0} stroke={chartTheme.refLineStroke} />
+                    <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                     <Bar dataKey="coefficient" radius={[4, 4, 4, 4]}>
                       {topCoefficients.map((item) => (
                         <Cell
                           key={item.feature}
-                          fill={item.coefficient >= 0 ? "#22d3ee" : "#fb7185"}
+                          fill={item.coefficient >= 0 ? chartTheme.primary : chartTheme.rose}
                         />
                       ))}
                     </Bar>
@@ -759,24 +752,24 @@ export function ModelTrainingPhase({ session, onNavigateNext }: ModelTrainingPha
                     layout="vertical"
                     margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2b42" horizontal={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} horizontal={false} />
                     <XAxis
                       type="number"
                       tickFormatter={(v: number) => `${(v * 100).toFixed(0)}%`}
-                      tick={{ fill: "#94a3b8", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                      tick={{ fill: chartTheme.axisTick, fontSize: 10, fontFamily: "JetBrains Mono" }}
                     />
                     <YAxis
                       type="category"
                       dataKey="feature"
                       width={165}
-                      tick={{ fill: "#cbd5e1", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                      tick={{ fill: chartTheme.axisLabel, fontSize: 10, fontFamily: "JetBrains Mono" }}
                     />
                     <Tooltip
-                      contentStyle={TOOLTIP_STYLE}
-                      cursor={BAR_CURSOR}
+                      contentStyle={chartTheme.tooltipStyle}
+                      cursor={chartTheme.barCursor}
                       formatter={(value: number) => [`${(value * 100).toFixed(2)}%`, "Importance"]}
                     />
-                    <Bar dataKey="importance" fill="#818cf8" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="importance" fill={chartTheme.secondary} radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

@@ -14,6 +14,7 @@ import { BarChart3, CheckCircle2, Layers, Table2 } from "lucide-react";
 import { configureSplitting, fetchSplittingState } from "../../../api/splittingFeatures";
 import type { ExperimentSession } from "../../../types/experiment";
 import { formatVisibleWhitespace } from "../../../utils/formatters";
+import { useChartTheme } from "../../../utils/chartTheme";
 import { ErrorState, LoadingState } from "../../ui/StateFeedback";
 import { StatusBadge } from "../../ui/StatusBadge";
 
@@ -24,21 +25,12 @@ interface SplittingPreprocessingPhaseProps {
 
 type Phase4Tab = "distributions" | "transformations" | "matrix";
 
-const TOOLTIP_STYLE = {
-  backgroundColor: "#0f1522",
-  border: "1px solid #2b3a57",
-  borderRadius: "6px",
-  fontSize: "11px",
-  color: "#edf2f7",
-};
-
-const BAR_CURSOR = { fill: "rgba(34, 211, 238, 0.08)" };
-
 export function SplittingPreprocessingPhase({
   session,
   onNavigateToFeatures,
 }: SplittingPreprocessingPhaseProps) {
   const queryClient = useQueryClient();
+  const chartTheme = useChartTheme();
   const [activeTab, setActiveTab] = useState<Phase4Tab>("distributions");
   const [trainPct, setTrainPct] = useState(80);
   const [randomSeed, setRandomSeed] = useState(42);
@@ -291,7 +283,7 @@ export function SplittingPreprocessingPhase({
                       data={data.target_distribution}
                       margin={{ top: 4, right: 8, left: -12, bottom: 26 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1c263b" vertical={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                       <XAxis
                         dataKey="bin_label"
                         angle={-26}
@@ -303,7 +295,7 @@ export function SplittingPreprocessingPhase({
                       <YAxis
                         tick={{ fill: "#a9b8ce", fontSize: 10, fontFamily: "JetBrains Mono" }}
                       />
-                      <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                      <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                       <Legend wrapperStyle={{ fontSize: "11px" }} />
                       <Bar dataKey="train_count" name="Train" fill="#22d3ee" radius={[3, 3, 0, 0]} />
                       <Bar dataKey="test_count" name="Test" fill="#818cf8" radius={[3, 3, 0, 0]} />
@@ -322,7 +314,7 @@ export function SplittingPreprocessingPhase({
                       data={data.location_distribution}
                       margin={{ top: 4, right: 8, left: -12, bottom: 20 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1c263b" vertical={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                       <XAxis
                         dataKey="location"
                         tick={{ fill: "#cbd5e1", fontSize: 10, fontFamily: "JetBrains Mono" }}
@@ -330,7 +322,7 @@ export function SplittingPreprocessingPhase({
                       <YAxis
                         tick={{ fill: "#a9b8ce", fontSize: 10, fontFamily: "JetBrains Mono" }}
                       />
-                      <Tooltip contentStyle={TOOLTIP_STYLE} cursor={BAR_CURSOR} />
+                      <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={chartTheme.barCursor} />
                       <Legend wrapperStyle={{ fontSize: "11px" }} />
                       <Bar dataKey="train_count" name="Train" fill="#22d3ee" radius={[3, 3, 0, 0]} />
                       <Bar dataKey="test_count" name="Test" fill="#818cf8" radius={[3, 3, 0, 0]} />
@@ -361,7 +353,7 @@ export function SplittingPreprocessingPhase({
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-lab-border bg-[#0b101b] font-mono text-[10px] text-lab-muted">
+                <thead className="border-b border-lab-border bg-lab-elevated font-mono text-[10px] text-lab-muted">
                   <tr>
                     <th className="px-4 py-2.5">Source column</th>
                     <th className="px-4 py-2.5">Imputer</th>
@@ -411,7 +403,7 @@ export function SplittingPreprocessingPhase({
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-lab-border bg-[#0b101b] font-mono text-[10px] text-lab-muted">
+                <thead className="border-b border-lab-border bg-lab-elevated font-mono text-[10px] text-lab-muted">
                   <tr>
                     <th className="px-3 py-2">#</th>
                     <th className="px-3 py-2">Original location</th>

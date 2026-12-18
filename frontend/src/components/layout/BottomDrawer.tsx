@@ -30,7 +30,7 @@ export function BottomDrawer({ session }: BottomDrawerProps) {
     <div className="shrink-0 border-t border-lab-border bg-lab-surface">
       {/* Collapsible Drawer Body */}
       {bottomDrawerOpen && (
-        <div className="flex h-48 flex-col border-b border-lab-border bg-[#0b101b]">
+        <div className="flex h-48 flex-col border-b border-lab-border bg-lab-elevated/90">
           <div className="flex items-center justify-between border-b border-lab-border px-3 py-1.5">
             <div className="flex items-center gap-4">
               {tabs.map((tab) => (
