@@ -13,8 +13,8 @@
   --lab-border-strong: 44 42 38;  /* #2c2a26 crisp ink frame */
   --lab-ink: 30 29 26;            /* #1e1d1a deep charcoal ink */
   --lab-text: 28 27 24;           /* #1c1b18 primary ink */
-  --lab-muted: 84 80 71;          /* #545047 warm slate secondary */
-  --lab-dim: 122 116 105;         /* #7a7469 high-contrast warm taupe */
+  --lab-muted: 72 68 60;          /* #48443c higher-contrast warm slate */
+  --lab-dim: 105 99 88;           /* #696358 crisp warm taupe */
 
   /* Muted Editorial Accents (readable ink + soft pastel at /15–/25) */
   --lab-cyan: 29 78 137;          /* #1d4e89 blueprint cobalt */
@@ -42,8 +42,8 @@
   --lab-border-strong: 56 72 104; /* #384868 */
   --lab-ink: 0 0 0;               /* #000000 */
   --lab-text: 237 242 247;        /* #edf2f7 */
-  --lab-muted: 169 184 206;       /* #a9b8ce */
-  --lab-dim: 132 148 173;         /* #8494ad */
+  --lab-muted: 184 198 218;       /* #b8c6da higher-contrast dark muted */
+  --lab-dim: 148 164 188;         /* #94a4bc crisp dark secondary */
 
   --lab-cyan: 34 211 238;         /* #22d3ee */
   --lab-violet: 129 140 248;      /* #818cf8 */

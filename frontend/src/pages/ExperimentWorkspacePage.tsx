@@ -88,6 +88,16 @@ export function ExperimentWorkspacePage() {
     },
   });
 
+  const startFreshMutation = useMutation({
+    mutationFn: () => createExperimentSession("house-price-decision-tree"),
+    onSuccess: (freshSession) => {
+      queryClient.setQueryData(["session", freshSession.session_id], freshSession);
+      setActiveSessionId(freshSession.session_id);
+      setSelectedPhase(freshSession.current_phase);
+      navigate(`/workspace/${freshSession.session_id}`, { replace: true });
+    },
+  });
+
   if (!sessionId) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-lab-bg p-6">
@@ -108,16 +118,6 @@ export function ExperimentWorkspacePage() {
       </div>
     );
   }
-
-  const startFreshMutation = useMutation({
-    mutationFn: () => createExperimentSession("house-price-decision-tree"),
-    onSuccess: (freshSession) => {
-      queryClient.setQueryData(["session", freshSession.session_id], freshSession);
-      setActiveSessionId(freshSession.session_id);
-      setSelectedPhase(freshSession.current_phase);
-      navigate(`/experiments/${freshSession.session_id}`, { replace: true });
-    },
-  });
 
   if (isError || !session) {
     const errMsg = error instanceof Error ? error.message : "";

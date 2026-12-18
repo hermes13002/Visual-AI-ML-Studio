@@ -634,7 +634,7 @@ export function ExperimentGalleryPage() {
               ML
             </span>
             <span className="text-sm font-semibold tracking-tight text-lab-text">
-              Visual AI &amp; ML Studio
+              Klarsyn
             </span>
           </a>
 
@@ -670,9 +670,6 @@ export function ExperimentGalleryPage() {
         {/* SECTION 1: HERO */}
         <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-6">
-            <div className="inline-flex items-center gap-2 rounded-md border border-lab-borderStrong bg-lab-surface px-2.5 py-1 font-mono text-[11px] font-medium text-lab-cyan">
-              GLASS-BOX MACHINE LEARNING STUDIO
-            </div>
             <h1 className="text-3xl font-bold leading-tight tracking-tight text-lab-text sm:text-4xl">
               Turn black-box machine learning into an observable laboratory.
             </h1>
@@ -717,7 +714,7 @@ export function ExperimentGalleryPage() {
         <section id="how-it-works" className="scroll-mt-20 space-y-4">
           <div className="max-w-2xl">
             <div className="font-mono text-[11px] font-semibold text-lab-cyan">
-              WHY GLASS-BOX LEARNING
+              Why Glass-Box Learning
             </div>
             <h2 className="mt-1 text-xl font-semibold tracking-tight text-lab-text">
               Move beyond single benchmark scores
@@ -740,7 +737,7 @@ export function ExperimentGalleryPage() {
             <article className="space-y-4 rounded-xl border border-lab-border bg-lab-surface p-6">
               <div className="flex items-center gap-2 font-mono text-xs font-semibold text-lab-emerald">
                 <Eye className="h-4 w-4" />
-                Visual AI &amp; ML Studio (Glass Box)
+                Klarsyn (Glass Box)
               </div>
               <GlassBoxAnimation />
               <p className="text-xs leading-relaxed text-lab-muted">
@@ -757,7 +754,7 @@ export function ExperimentGalleryPage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="font-mono text-[11px] font-semibold text-lab-cyan">
-                THE 8-PHASE WORKSPACE
+                The 8-Phase Workspace
               </div>
               <h2 className="mt-1 text-xl font-semibold tracking-tight text-lab-text">
                 Every stage connected with automatic dependency tracking
@@ -812,7 +809,7 @@ export function ExperimentGalleryPage() {
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-lab-border pb-4">
             <div>
               <div className="font-mono text-[11px] font-semibold text-lab-emerald">
-                INTERACTIVE LABORATORIES
+                Interactive Laboratories
               </div>
               <h2 className="mt-1 text-xl font-semibold tracking-tight text-lab-text">
                 Choose an experiment or bring your own CSV
@@ -886,7 +883,7 @@ export function ExperimentGalleryPage() {
 
           {isError && (
             <ErrorState
-              title="Could not reach the ML Studio backend"
+              title="Could not reach the Klarsyn backend"
               message={
                 error instanceof Error
                   ? error.message
@@ -1054,7 +1051,7 @@ export function ExperimentGalleryPage() {
         <section id="models" className="scroll-mt-20 space-y-4">
           <div className="max-w-2xl">
             <div className="font-mono text-[11px] font-semibold text-lab-violet">
-              ALGORITHM REGISTRY · 13 LIVE ESTIMATORS
+              Algorithm Registry · 13 live estimators
             </div>
             <h2 className="mt-1 text-xl font-semibold tracking-tight text-lab-text">
               Classical ML literacy across all three learning modes
@@ -1090,16 +1087,16 @@ export function ExperimentGalleryPage() {
           </div>
 
           <div className="rounded-xl border border-lab-border bg-lab-elevated/60 px-5 py-3.5 text-xs text-lab-muted">
-            <strong className="font-mono text-lab-text">On the horizon:</strong> Interactive
-            epoch-by-epoch Training Replay (Play / Pause / Scrub), Dense Neural Network (MLP) weight
-            webs, and 2D coordinate &amp; handwritten digit canvases.
+            <strong className="font-mono text-lab-text">On the horizon:</strong> Convolutional
+            Neural Network (CNN) image filter maps, natural-language lab blueprint generation, and
+            shareable classroom snapshots.
           </div>
         </section>
 
         {/* SECTION 6: WHO IT'S BUILT FOR */}
         <section className="border-t border-lab-border pt-10">
           <div className="mb-4 font-mono text-[11px] font-semibold text-lab-dim">
-            BUILT FOR ACTIVE DISCOVERY
+            Built for Active Discovery
           </div>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {AUDIENCE_PILLARS.map((item) => (
@@ -1116,7 +1113,7 @@ export function ExperimentGalleryPage() {
       <footer className="mt-10 border-t border-lab-border bg-lab-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-xs text-lab-muted">
           <div>
-            <span className="font-semibold text-lab-text">Visual AI &amp; ML Studio</span>
+            <span className="font-semibold text-lab-text">Klarsyn</span>
             <span className="mx-2 text-lab-borderStrong">·</span>
             <span>A glass-box laboratory for observing and understanding machine learning.</span>
           </div>

@@ -149,7 +149,7 @@ export function ExperimentDetailPage() {
             </Link>
             <div className="h-4 w-px bg-lab-border" />
             <span className="text-sm font-semibold tracking-tight text-lab-text">
-              Visual AI &amp; ML Studio
+              Klarsyn
             </span>
           </div>
           <ThemeToggleButton />
@@ -161,7 +161,7 @@ export function ExperimentDetailPage() {
 
         {isError && (
           <ErrorState
-            title="Could not reach the ML Studio backend"
+            title="Could not reach the Klarsyn backend"
             message={
               error instanceof Error
                 ? error.message

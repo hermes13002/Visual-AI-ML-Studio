@@ -10,7 +10,7 @@ def _parse_origins(raw: str) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Settings:
-    app_title: str = os.getenv("APP_TITLE", "Interactive Visual AI & ML Studio API")
+    app_title: str = os.getenv("APP_TITLE", "Klarsyn API")
     app_version: str = os.getenv("APP_VERSION", "0.2.0")
     api_prefix: str = os.getenv("API_PREFIX", "/api")
     cors_origins: tuple[str, ...] = _parse_origins(
