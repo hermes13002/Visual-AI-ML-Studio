@@ -99,9 +99,11 @@ function buildPhaseGuidance(session: ExperimentSession, phase: PhaseId): PhaseGu
   }
 
   return {
-    whatHappened: `Loaded ${ds.row_count} synthetic observations (seed ${ds.random_seed}) with ${ds.missing_cell_count} missing cells and ${ds.duplicate_row_count} exact duplicates.`,
+    whatHappened: ds.is_synthetic
+      ? `Loaded ${ds.row_count} synthetic observations (seed ${ds.random_seed}) with ${ds.missing_cell_count} missing cells and ${ds.duplicate_row_count} exact duplicates.`
+      : `Loaded ${ds.row_count} observations from "${session.experiment.dataset.name}" with ${ds.missing_cell_count} missing cells and ${ds.duplicate_row_count} exact duplicates.`,
     whyItMatters:
-      "Auditing raw data before modifying it prevents blind preprocessing decisions and separates genuine housing variance from data-entry defects.",
+      "Auditing raw data before modifying it prevents blind preprocessing decisions and separates genuine feature variance from data-entry defects.",
     whatToUnderstand:
       "Click any column header in the Data Grid to inspect its distribution, or switch to Profiling Charts for full-size visualisations.",
   };
@@ -177,7 +179,11 @@ export function InsightsPanel({ session, selectedPhase }: InsightsPanelProps) {
           </dl>
 
           <p className="text-[11px] leading-relaxed text-lab-dim">
-            <span className="font-medium text-lab-amber">Synthetic data:</span>{" "}
+            <span
+              className={`font-medium ${ds.is_synthetic ? "text-lab-amber" : "text-lab-emerald"}`}
+            >
+              {ds.is_synthetic ? "Synthetic data:" : "Uploaded CSV:"}
+            </span>{" "}
             {session.experiment.dataset.disclaimer}
           </p>
         </section>

@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, X } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
-import { fetchExperimentSession, resetExperimentSession } from "../api/experiments";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  createExperimentSession,
+  fetchExperimentSession,
+  resetExperimentSession,
+} from "../api/experiments";
 import { BottomDrawer } from "../components/layout/BottomDrawer";
 import { InsightsPanel } from "../components/layout/InsightsPanel";
 import { TopBar } from "../components/layout/TopBar";
@@ -21,6 +25,7 @@ import type { PhaseId } from "../types/experiment";
 
 export function ExperimentWorkspacePage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const {
     selectedPhase,
@@ -104,26 +109,50 @@ export function ExperimentWorkspacePage() {
     );
   }
 
+  const startFreshMutation = useMutation({
+    mutationFn: () => createExperimentSession("house-price-decision-tree"),
+    onSuccess: (freshSession) => {
+      queryClient.setQueryData(["session", freshSession.session_id], freshSession);
+      setActiveSessionId(freshSession.session_id);
+      setSelectedPhase(freshSession.current_phase);
+      navigate(`/experiments/${freshSession.session_id}`, { replace: true });
+    },
+  });
+
   if (isError || !session) {
+    const errMsg = error instanceof Error ? error.message : "";
+    const isExpired =
+      /not found|expired|404/i.test(errMsg) || !errMsg;
+
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-lab-bg p-6">
         <div className="w-full max-w-lg">
           <ErrorState
-            title="Experiment session unavailable"
+            title={isExpired ? "Experiment session expired" : "Experiment session unavailable"}
             message={
-              error instanceof Error
-                ? error.message
-                : "Session may have expired after a backend restart."
+              isExpired
+                ? "Sessions are stored in memory and automatically expire after idle timeout or a server restart. Start a fresh session or return to the gallery."
+                : errMsg
             }
             onRetry={() => refetch()}
           />
         </div>
-        <Link
-          to="/"
-          className="rounded-md border border-lab-borderStrong bg-lab-elevated px-4 py-2 text-xs font-medium text-lab-cyan hover:border-lab-cyan/60"
-        >
-          Return to Experiment Gallery
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => startFreshMutation.mutate()}
+            disabled={startFreshMutation.isPending}
+            className="btn-neo-primary px-4 py-2 text-xs font-semibold"
+          >
+            {startFreshMutation.isPending ? "Creating fresh session..." : "Start fresh lab session"}
+          </button>
+          <Link
+            to="/"
+            className="btn-neo-secondary px-4 py-2 text-xs font-medium"
+          >
+            Return to Experiment Gallery
+          </Link>
+        </div>
       </div>
     );
   }

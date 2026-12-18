@@ -165,3 +165,17 @@ def test_csv_upload_config_switch_and_dynamic_inference() -> None:
     ).json()
     assert 85.0 <= pred["predicted_price"] <= 115.0
 
+
+def test_digits_neural_network_lab_trains_real_mlp_and_records_epochs() -> None:
+    res = client.get("/api/labs/digits-nn")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["architecture"] == [64, 32, 16, 10]
+    assert body["parameter_count"] == 2778
+    assert body["final_test_accuracy"] > 0.90
+    assert len(body["history"]) == 45
+    assert len(body["snapshots"]) >= 15
+    assert len(body["samples"]) >= 10
+    assert body["history"][-1]["train_loss"] < body["history"][0]["train_loss"]
+
+

@@ -8,6 +8,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from app.core.config import settings
 from app.core.exceptions import StudioError
 
 TaskType = Literal["regression", "classification", "clustering"]
@@ -41,8 +42,8 @@ SEGMENTATION_FEATURES = [
     "preferred_channel",
 ]
 
-MAX_CSV_BYTES = 5 * 1024 * 1024  # 5 MB
-MAX_CSV_ROWS = 15_000
+MAX_CSV_BYTES = settings.max_csv_bytes
+MAX_CSV_ROWS = settings.max_csv_rows
 
 
 def generate_customer_churn_dataset(

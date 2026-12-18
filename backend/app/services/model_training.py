@@ -19,6 +19,7 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import Pipeline
 
+from app.core.config import settings
 from app.core.exceptions import StudioError
 from app.schemas.model_training import (
     ClusterPoint2D,
@@ -159,6 +160,17 @@ def train_decision_tree_pipeline(
         ]
     )
 
+    if spec.id == "agglomerative" and len(X_train_enc) > settings.max_agglomerative_rows:
+        raise StudioError(
+            (
+                f"Agglomerative Clustering uses O(n²) memory and is capped at "
+                f"{settings.max_agglomerative_rows:,} training rows (current: {len(X_train_enc):,}). "
+                f"Use K-Means or DBSCAN for larger datasets."
+            ),
+            code="agglomerative_row_limit",
+            status_code=422,
+        )
+
     t0 = time.perf_counter()
     try:
         if task_type == "clustering":
@@ -248,8 +260,24 @@ def train_decision_tree_pipeline(
         if cluster_count >= 2:
             # Exclude DBSCAN noise (-1) if present when computing silhouette
             valid_mask = y_train_pred != -1
-            if int(valid_mask.sum()) > cluster_count:
-                sil_score = _safe_float(float(silhouette_score(X_train_enc[valid_mask], y_train_pred[valid_mask])), 4)
+            n_valid = int(valid_mask.sum())
+            if n_valid > cluster_count:
+                sil_sample = (
+                    settings.silhouette_sample_size
+                    if n_valid > settings.silhouette_sample_size
+                    else None
+                )
+                sil_score = _safe_float(
+                    float(
+                        silhouette_score(
+                            X_train_enc[valid_mask],
+                            y_train_pred[valid_mask],
+                            sample_size=sil_sample,
+                            random_state=42,
+                        )
+                    ),
+                    4,
+                )
                 db_score = _safe_float(float(davies_bouldin_score(X_train_enc[valid_mask], y_train_pred[valid_mask])), 4)
         if hasattr(estimator, "inertia_"):
             inertia_val = _safe_float(float(estimator.inertia_), 2)

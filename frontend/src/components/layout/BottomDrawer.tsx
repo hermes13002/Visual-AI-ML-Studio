@@ -171,7 +171,16 @@ export function BottomDrawer({ session }: BottomDrawerProps) {
             <span className="text-lab-cyan">{ds.stage}</span> {ds.row_count}×{ds.column_count}
           </span>
           <span className="text-lab-borderStrong">·</span>
-          <span className="text-lab-amber">synthetic (seed {ds.random_seed})</span>
+          {ds.is_synthetic ? (
+            <span className="text-lab-amber">synthetic (seed {ds.random_seed})</span>
+          ) : (
+            <span
+              className="max-w-[180px] truncate text-lab-emerald"
+              title={`Uploaded CSV: ${session.experiment.dataset.name}`}
+            >
+              uploaded CSV ({session.experiment.dataset.name})
+            </span>
+          )}
           <span className="text-lab-borderStrong">·</span>
           <span className="text-lab-dim">{experiment_code}</span>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { DigitsNeuralLabPage } from "./pages/DigitsNeuralLabPage";
 import { ExperimentDetailPage } from "./pages/ExperimentDetailPage";
 import { ExperimentGalleryPage } from "./pages/ExperimentGalleryPage";
 import { ExperimentWorkspacePage } from "./pages/ExperimentWorkspacePage";
@@ -28,6 +29,7 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<ExperimentGalleryPage />} />
+          <Route path="/labs/digits" element={<DigitsNeuralLabPage />} />
           <Route path="/experiments/:experimentId" element={<ExperimentDetailPage />} />
           <Route path="/workspace/:sessionId" element={<ExperimentWorkspacePage />} />
           <Route path="/workspace/:sessionId/inference" element={<LiveInferenceStudioPage />} />

@@ -60,11 +60,34 @@ def compute_row_quality_masks(df: pd.DataFrame) -> dict[str, pd.Series]:
             col_anom = series.notna() & ((series < low) | (series > high))
             is_anomaly = is_anomaly | col_anom
 
+    has_inconsistent_label = pd.Series(False, index=df.index)
     if "location" in df.columns:
         loc = df["location"]
         has_inconsistent_label = loc.notna() & (~loc.isin(CANONICAL_LOCATIONS))
     else:
-        has_inconsistent_label = pd.Series(False, index=df.index)
+        for col in df.columns:
+            if pd.api.types.is_numeric_dtype(df[col]):
+                continue
+            s = df[col]
+            non_null = s.dropna().astype(str)
+            if len(non_null) == 0 or non_null.nunique() > 50:
+                continue
+            norm = non_null.map(lambda v: " ".join(v.strip().split()).lower())
+            # Pick the most frequent raw spelling per normalized key as canonical
+            canonical_by_key = (
+                pd.DataFrame({"raw": non_null, "key": norm})
+                .groupby("key")["raw"]
+                .agg(lambda grp: grp.value_counts().index[0])
+                .to_dict()
+            )
+            bad_mask = non_null.index[
+                [
+                    raw != canonical_by_key[key] or raw != " ".join(raw.strip().split())
+                    for raw, key in zip(non_null.tolist(), norm.tolist())
+                ]
+            ]
+            if len(bad_mask) > 0:
+                has_inconsistent_label.loc[bad_mask] = True
 
     return {
         "has_missing": has_missing,

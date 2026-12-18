@@ -267,15 +267,20 @@ export function DataCleaningPhase({ session, onNavigateToEda }: DataCleaningPhas
                   <button
                     type="button"
                     disabled={isBusy || profile.inconsistent_label_rows === 0}
-                    onClick={() =>
+                    onClick={() => {
+                      const hasLoc = profile.columns.some((c) => c.name === "location");
                       applyMutation.mutate({
                         operation: "standardize_categories",
-                        column: "location",
-                      })
-                    }
+                        column: hasLoc ? "location" : null,
+                      });
+                    }}
                     className="flex w-full items-center justify-between rounded-md border border-lab-border bg-lab-bg/70 px-2.5 py-1.5 text-left text-[11px] text-lab-text transition-colors hover:border-lab-cyan/50 hover:text-lab-cyan disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <span>Standardise location</span>
+                    <span>
+                      {profile.columns.some((c) => c.name === "location")
+                        ? "Standardise location"
+                        : "Standardise categories"}
+                    </span>
                     <span className="font-mono text-[10px] text-lab-amber tabular-nums">
                       {profile.inconsistent_label_rows}
                     </span>
@@ -514,7 +519,16 @@ export function DataCleaningPhase({ session, onNavigateToEda }: DataCleaningPhas
               </span>
             </div>
             <ol className="max-h-44 divide-y divide-lab-border/60 overflow-y-auto font-mono text-[10px]">
-              <li className="px-3 py-1.5 text-lab-dim">0. Load synthetic dataset (600×7)</li>
+              <li className="px-3 py-1.5 text-lab-dim">
+                0. Load{" "}
+                {session.dataset_status.is_synthetic
+                  ? "synthetic dataset"
+                  : session.experiment.dataset.name}{" "}
+                ({session.experiment.dataset.record_count}×
+                {session.experiment.dataset.feature_columns.length +
+                  (session.experiment.dataset.target_column ? 1 : 0)}
+                )
+              </li>
               {[...history].reverse().map((step, idx) => (
                 <li
                   key={step.id}

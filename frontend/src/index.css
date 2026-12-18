@@ -27,6 +27,8 @@
   --lab-grid-color: rgba(29, 78, 137, 0.08);
   --lab-scroll-thumb: #c4bba8;
   --lab-scroll-track: #f5f2ea;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   color-scheme: light;
 }
 
@@ -219,4 +221,201 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: nodePulseRing 1.6s ease-out infinite;
+}
+
+/* Neobrutalist explanatory diagram animations (GPU transform/opacity & SVG stroke only) */
+@keyframes nbEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nbDrawLine {
+  from {
+    stroke-dashoffset: 160;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nbScanY {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(58px);
+  }
+}
+
+@keyframes nbBarRise {
+  from {
+    transform: scaleY(0.15);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes nbMergeLeft {
+  0%, 20% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+  55%, 85% {
+    transform: translateX(34px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes nbMergeRight {
+  0%, 20% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+  55%, 85% {
+    transform: translateX(-34px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes nbSplitLeft {
+  from {
+    transform: translateX(18px);
+    opacity: 0.5;
+  }
+  to {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes nbSplitRight {
+  from {
+    transform: translateX(-18px);
+    opacity: 0.5;
+  }
+  to {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes nbOutlierPull {
+  0%, 20% {
+    transform: translateX(0px);
+  }
+  55%, 85% {
+    transform: translateX(-52px);
+  }
+  100% {
+    transform: translateX(0px);
+  }
+}
+
+@keyframes nbPulseOpaque {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes nbSliderSweep {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(74px);
+  }
+}
+
+.nb-stage-enter {
+  animation: nbEnter 220ms var(--ease-out) both;
+}
+
+.nb-draw-line {
+  stroke-dasharray: 160;
+  animation: nbDrawLine 700ms var(--ease-out) forwards;
+}
+
+.nb-scan-line {
+  animation: nbScanY 2.8s var(--ease-in-out) infinite;
+}
+
+.nb-bar-rise {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: nbBarRise 520ms var(--ease-out) both;
+}
+
+.nb-merge-left {
+  animation: nbMergeLeft 3.2s var(--ease-in-out) infinite;
+}
+
+.nb-merge-right {
+  animation: nbMergeRight 3.2s var(--ease-in-out) infinite;
+}
+
+.nb-split-left {
+  animation: nbSplitLeft 460ms var(--ease-out) both;
+}
+
+.nb-split-right {
+  animation: nbSplitRight 460ms var(--ease-out) both;
+}
+
+.nb-outlier-pull {
+  animation: nbOutlierPull 3s var(--ease-in-out) infinite;
+}
+
+.nb-pulse-opaque {
+  animation: nbPulseOpaque 1.8s ease-in-out infinite;
+}
+
+.nb-slider-sweep {
+  animation: nbSliderSweep 3.2s var(--ease-in-out) infinite;
+}
+
+@media (hover: none) {
+  .lab-brutal-btn:hover,
+  [data-theme="paper"] button.border:hover,
+  [data-theme="paper"] a.border:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-stage-enter,
+  .nb-draw-line,
+  .nb-scan-line,
+  .nb-bar-rise,
+  .nb-merge-left,
+  .nb-merge-right,
+  .nb-split-left,
+  .nb-split-right,
+  .nb-outlier-pull,
+  .nb-pulse-opaque,
+  .nb-slider-sweep,
+  .tree-edge-stream,
+  .tree-leaf-pulse,
+  .animate-phase-in {
+    animation: none !important;
+  }
 }

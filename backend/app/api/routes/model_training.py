@@ -1,7 +1,9 @@
 """API routes for Phase 6 (Multi-Task, Multi-Algorithm Training & Model Inspection)."""
 
 from typing import Literal
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+
+from app.core.rate_limit import train_rate_limiter
 
 from app.core.exceptions import StudioError
 from app.schemas.common import PhaseId
@@ -77,7 +79,11 @@ def get_model_state(session_id: str) -> ModelTrainingResponse:
     return _serialize_model_response(session_id)
 
 
-@router.post("/train", response_model=ModelTrainingResponse)
+@router.post(
+    "/train",
+    response_model=ModelTrainingResponse,
+    dependencies=[Depends(train_rate_limiter)],
+)
 def train_model(
     session_id: str,
     payload: TrainModelRequest,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -166,9 +166,41 @@ class ExperimentSession:
 class ExperimentSessionManager:
     """In-memory store for single-process interactive experiment sessions."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        max_sessions: int | None = None,
+        session_ttl_minutes: int | None = None,
+        max_cleaning_snapshots: int | None = None,
+    ) -> None:
         self._sessions: dict[str, ExperimentSession] = {}
         self._session_counter: int = 0
+        self._max_sessions: int = max_sessions if max_sessions is not None else settings.max_sessions
+        self._session_ttl_minutes: int = (
+            session_ttl_minutes if session_ttl_minutes is not None else settings.session_ttl_minutes
+        )
+        self._max_cleaning_snapshots: int = (
+            max_cleaning_snapshots
+            if max_cleaning_snapshots is not None
+            else settings.max_cleaning_snapshots
+        )
+
+    def _evict_stale_and_overflow(self, reserve_slot: bool = False) -> None:
+        """Evict expired idle sessions and enforce an LRU session cap to bound RAM."""
+        now = _utc_now()
+        if self._session_ttl_minutes > 0:
+            cutoff = now - timedelta(minutes=self._session_ttl_minutes)
+            expired_ids = [
+                sid for sid, sess in self._sessions.items() if sess.updated_at < cutoff
+            ]
+            for sid in expired_ids:
+                self._sessions.pop(sid, None)
+
+        limit = max(1, self._max_sessions) - (1 if reserve_slot else 0)
+        if len(self._sessions) > limit:
+            ordered = sorted(self._sessions.items(), key=lambda kv: kv[1].updated_at)
+            excess = len(self._sessions) - limit
+            for sid, _ in ordered[:excess]:
+                self._sessions.pop(sid, None)
 
     def _initial_statuses(self) -> dict[PhaseId, PhaseStatus]:
         return {
@@ -213,6 +245,7 @@ class ExperimentSessionManager:
                 )
             ],
         )
+        self._evict_stale_and_overflow(reserve_slot=True)
         self._sessions[session.session_id] = session
         return session
 
@@ -297,6 +330,7 @@ class ExperimentSessionManager:
                 )
             ],
         )
+        self._evict_stale_and_overflow(reserve_slot=True)
         self._sessions[session.session_id] = session
         return session
 
@@ -364,9 +398,11 @@ class ExperimentSessionManager:
         return session
 
     def get_session(self, session_id: str) -> ExperimentSession:
+        self._evict_stale_and_overflow(reserve_slot=False)
         session = self._sessions.get(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
+        session.updated_at = _utc_now()
         return session
 
     def reset_session(self, session_id: str) -> ExperimentSession:
@@ -485,6 +521,8 @@ class ExperimentSessionManager:
 
         updated_df, entry = apply_cleaning_operation(base_df, req)
         session.cleaning_snapshots.append(previous_snapshot)
+        if len(session.cleaning_snapshots) > self._max_cleaning_snapshots:
+            session.cleaning_snapshots.pop(0)
         session.cleaned_df = updated_df
         session.cleaning_history.append(entry)
 

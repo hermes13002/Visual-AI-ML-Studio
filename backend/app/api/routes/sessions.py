@@ -1,7 +1,9 @@
 """Experiment session lifecycle, CSV upload, dataset preview, profiling, and Phase 1 endpoints."""
 
 from typing import Literal
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+
+from app.core.rate_limit import upload_rate_limiter
 
 from app.schemas.common import PhaseId
 from app.schemas.profiling import DatasetPreviewResponse, DatasetProfileResponse
@@ -24,7 +26,12 @@ def create_session(payload: CreateSessionRequest) -> ExperimentSessionResponse:
     return session_manager.serialize_session(session)
 
 
-@router.post("/upload-csv", response_model=ExperimentSessionResponse, status_code=201)
+@router.post(
+    "/upload-csv",
+    response_model=ExperimentSessionResponse,
+    status_code=201,
+    dependencies=[Depends(upload_rate_limiter)],
+)
 def create_csv_session(payload: CreateCsvSessionRequest) -> ExperimentSessionResponse:
     session = session_manager.create_csv_session(payload)
     return session_manager.serialize_session(session)

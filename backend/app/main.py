@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     cleaning_eda,
+    digits_nn,
     evaluation_inference,
     experiments,
     health,
@@ -25,6 +26,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
+        allow_origin_regex=settings.cors_origin_regex,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -40,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(splitting_features.router, prefix=settings.api_prefix)
     app.include_router(model_training.router, prefix=settings.api_prefix)
     app.include_router(evaluation_inference.router, prefix=settings.api_prefix)
+    app.include_router(digits_nn.router, prefix=settings.api_prefix)
 
     return app
 
